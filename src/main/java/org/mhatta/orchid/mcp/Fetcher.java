@@ -1,0 +1,221 @@
+package org.mhatta.orchid.mcp;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.Call;
+import okhttp3.HttpUrl;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+
+/**
+ * One GET through Tor, with the checks that make it safe to run for an
+ * agent: every URL (the first and each redirect) passes {@link TargetPolicy};
+ * no more than {@link Config#maxResponseBytes()} bytes are read; only text
+ * types are returned as text; and the whole call, redirects included, ends
+ * by a deadline.
+ */
+public final class Fetcher {
+
+    /** The outcome of a fetch, ready to be turned into a tool result. */
+    public record Result(int status, String finalUrl, String contentType, String title, String text,
+            boolean bodyTruncated, boolean textTruncated, long bytesRead, List<String> redirects,
+            List<String> notes) {}
+
+    /** A fetch that did not get a response; the message is for the agent. */
+    public static final class FetchException extends Exception {
+        FetchException(String message) {
+            super(message);
+        }
+    }
+
+    /** The check every URL passes before it is requested: {@link TargetPolicy#check(HttpUrl)}. */
+    @FunctionalInterface
+    public interface UrlCheck {
+        void check(HttpUrl url) throws TargetPolicy.RejectedException;
+    }
+
+    private final UrlCheck policy;
+    private final Config config;
+
+    public Fetcher(UrlCheck policy, Config config) {
+        this.policy = policy;
+        this.config = config;
+    }
+
+    /**
+     * Fetches {@code url}, following up to {@link Config#MAX_REDIRECTS}
+     * redirects, until {@code deadlineNanos} (System.nanoTime()).
+     */
+    public Result fetch(OkHttpClient http, HttpUrl url, long deadlineNanos)
+            throws FetchException, TargetPolicy.RejectedException, InterruptedException {
+        final List<String> redirects = new ArrayList<>();
+        final List<String> notes = new ArrayList<>();
+        HttpUrl current = url;
+        for (int hop = 0; ; hop++) {
+            policy.check(current);
+            final long remaining = deadlineNanos - System.nanoTime();
+            if (remaining <= 0) {
+                throw new FetchException("Timed out");
+            }
+            final Request request = new Request.Builder()
+                    .url(current)
+                    .get()
+                    .header("User-Agent", config.userAgent())
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.5")
+                    .build();
+            final Call call = http.newBuilder()
+                    .callTimeout(remaining, TimeUnit.NANOSECONDS)
+                    .build()
+                    .newCall(request);
+            try (Response response = execute(call)) {
+                if (response.isRedirect()) {
+                    final String location = response.header("Location");
+                    if (location == null) {
+                        return read(response, current, redirects, notes);
+                    }
+                    if (hop >= Config.MAX_REDIRECTS) {
+                        throw new FetchException("Too many redirects (more than " + Config.MAX_REDIRECTS + ")");
+                    }
+                    final HttpUrl next = current.resolve(location);
+                    if (next == null) {
+                        throw new FetchException("The redirect goes to an invalid URL: " + Text.clip(location, 200));
+                    }
+                    if (current.isHttps() && !next.isHttps() && !TargetPolicy.isOnion(next)) {
+                        throw new FetchException("Refused a redirect from https to plain http: " + next.redact());
+                    }
+                    redirects.add(response.code() + " -> " + next);
+                    current = next;
+                    continue;
+                }
+                return read(response, current, redirects, notes);
+            }
+        }
+    }
+
+    private static Response execute(Call call) throws FetchException, InterruptedException {
+        try {
+            return call.execute();
+        } catch (java.io.InterruptedIOException e) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException();
+            }
+            throw new FetchException("Timed out: " + describe(e));
+        } catch (IOException e) {
+            throw new FetchException("The request failed: " + describe(e));
+        }
+    }
+
+    private Result read(Response response, HttpUrl url, List<String> redirects, List<String> notes)
+            throws FetchException, InterruptedException {
+        if (!url.isHttps() && !TargetPolicy.isOnion(url)) {
+            notes.add("Plain http over Tor: the exit relay could read or change this page.");
+        }
+        final ResponseBody body = response.body();
+        final MediaType type = body.contentType();
+        final String contentType = type == null ? "" : (type.type() + "/" + type.subtype()).toLowerCase(Locale.ROOT);
+        final boolean html = contentType.equals("text/html") || contentType.equals("application/xhtml+xml");
+        final boolean text = html || isText(contentType);
+
+        if (!text) {
+            // Not read at all: the agent gets what kind of content it is
+            notes.add("The body is not text (" + (contentType.isEmpty() ? "no content type" : contentType)
+                    + ") and was not downloaded.");
+            return new Result(response.code(), url.toString(), contentType, "", "", false, false, 0,
+                    redirects, notes);
+        }
+
+        final byte[] bytes;
+        final boolean bodyTruncated;
+        try (InputStream in = body.byteStream()) {
+            final byte[] buf = in.readNBytes(config.maxResponseBytes() + 1);
+            bodyTruncated = buf.length > config.maxResponseBytes();
+            bytes = bodyTruncated ? java.util.Arrays.copyOf(buf, config.maxResponseBytes()) : buf;
+        } catch (java.io.InterruptedIOException e) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException();
+            }
+            throw new FetchException("Timed out while reading the response");
+        } catch (IOException e) {
+            throw new FetchException("Reading the response failed: " + describe(e));
+        }
+        if (bodyTruncated) {
+            notes.add("Only the first " + config.maxResponseBytes() + " bytes of the response were read.");
+        }
+
+        final Charset charset = charsetOf(type, bytes, html);
+        String title = "";
+        String content;
+        if (html) {
+            final String[] t = Text.htmlToText(bytes, charset.name(), url.toString());
+            title = t[0];
+            content = t[1];
+        } else {
+            content = Text.sanitize(new String(bytes, charset));
+        }
+        final boolean textTruncated = content.length() > config.maxTextChars();
+        if (textTruncated) {
+            content = Text.clip(content, config.maxTextChars());
+            notes.add("The text was cut at " + config.maxTextChars() + " characters.");
+        }
+        return new Result(response.code(), url.toString(), contentType, title, content, bodyTruncated,
+                textTruncated, bytes.length, redirects, notes);
+    }
+
+    static boolean isText(String contentType) {
+        return contentType.startsWith("text/")
+                || contentType.equals("application/json")
+                || contentType.endsWith("+json")
+                || contentType.equals("application/xml")
+                || contentType.endsWith("+xml")
+                || contentType.equals("application/javascript")
+                || contentType.equals("application/x-www-form-urlencoded");
+    }
+
+    /* The charset of the Content-Type, or of a <meta> tag in an HTML document, or UTF-8 */
+    static Charset charsetOf(MediaType type, byte[] bytes, boolean html) {
+        final Charset declared = type == null ? null : type.charset(null);
+        if (declared != null) {
+            return declared;
+        }
+        if (html) {
+            // jsoup's own detection reads the <meta charset> in the first bytes
+            final String head = new String(bytes, 0, Math.min(bytes.length, 4096), StandardCharsets.ISO_8859_1)
+                    .toLowerCase(Locale.ROOT);
+            final java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("<meta[^>]+charset\\s*=\\s*[\"']?([a-z0-9_:.\\-]+)").matcher(head);
+            if (m.find()) {
+                try {
+                    return Charset.forName(m.group(1));
+                } catch (RuntimeException e) {
+                    // unknown or unsupported: fall through
+                }
+            }
+        }
+        return StandardCharsets.UTF_8;
+    }
+
+    /*
+     * Messages of the socket layer can hold addresses; Orchid scrubs its own
+     * (SafeLogging), but say only what kind of failure it was.
+     */
+    static String describe(IOException e) {
+        final String name = e.getClass().getSimpleName();
+        String msg = e.getMessage();
+        if (msg == null) {
+            return name;
+        }
+        msg = msg.replaceAll("(?<![0-9.])(?:[0-9]{1,3}\\.){3}[0-9]{1,3}(?![0-9.])", "[address]");
+        return name + ": " + Text.clip(Text.sanitize(msg), 300);
+    }
+}
