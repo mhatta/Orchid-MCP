@@ -1,0 +1,181 @@
+# Orchid-MCP
+
+An [MCP](https://modelcontextprotocol.io/) server that lets AI agents fetch
+web pages and onion services through the Tor network.  The Tor client is
+[Orchid](https://github.com/mhatta/Orchid), embedded in the same Java
+process: there is no Tor daemon to install and no local SOCKS port.
+
+Orchid-MCP speaks MCP over stdio (protocol 2025-11-25) and is meant to be
+started by an MCP client such as Claude Desktop or Claude Code.
+
+**Status:** 0.1.0, Phase 1.  Read-only tools only (GET requests).
+
+## Tools
+
+| Tool | What it does | Network |
+| --- | --- | --- |
+| `tor_status` | Whether Tor is running and how far it is in connecting | none; does not start Tor |
+| `tor_fetch` | GET a URL (http, https or a v3 `.onion`) and return its text | through Tor |
+| `tor_check_exit` | Ask check.torproject.org whether requests come through Tor, and from which exit | through Tor |
+| `tor_new_identity` | New circuits for later requests (at most once every 10 seconds) | Orchid builds new circuits |
+
+`tor_fetch` returns the status, the final URL, redirects, the content type,
+the title, and the text of the page.  HTML is turned into the text a browser
+would show, with link targets kept; JSON, XML and other text types are
+returned as they are; binary content (images, PDF, archives) is not
+downloaded at all.
+
+## Building
+
+Orchid-MCP needs Java 17 or later and Orchid 3.1.1 or later.
+
+```sh
+./gradlew installDist
+```
+
+This makes `build/install/orchid-mcp/bin/orchid-mcp` (and `orchid-mcp.bat`).
+
+Until Orchid 3.1.1 is on Maven Central, either install it to the local
+Maven repository from an Orchid checkout (`./gradlew publishToMavenLocal`
+there), or build against the checkout directly:
+
+```sh
+./gradlew installDist -PorchidDir=../Orchid
+```
+
+## Using it
+
+Claude Code:
+
+```sh
+claude mcp add orchid -- /path/to/orchid-mcp/build/install/orchid-mcp/bin/orchid-mcp
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "orchid": {
+      "command": "/path/to/orchid-mcp/build/install/orchid-mcp/bin/orchid-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+Tor starts at the first request that needs it, not when the client starts
+the server: a client that starts all its servers at launch does not make
+this computer connect to Tor until an agent actually uses it.  The first
+request waits for Tor to connect, a few seconds with a warm cache and up to
+a minute without one.  `--start eager` connects at once instead.
+
+## Options
+
+| Option (environment variable) | Default | Limit |
+| --- | --- | --- |
+| `--data-dir DIR` (`ORCHID_MCP_DATA_DIR`) | `~/.local/share/orchid-mcp`, `~/Library/Application Support/orchid-mcp`, `%LOCALAPPDATA%\orchid-mcp` | |
+| `--start lazy\|eager` | lazy | |
+| `--timeout SECONDS` | 60 | 180 |
+| `--max-response-bytes N` | 2 MiB | 16 MiB |
+| `--max-text-chars N` | 50,000 | 500,000 |
+| `--max-concurrent N` | 4 | 8 |
+| `--requests-per-minute N` | 30 | 120 |
+| `--allow-ports LIST` | `80,443` | |
+| `--user-agent STRING` | Firefox ESR 153 on Windows | |
+| `--verbose` | warnings only | |
+
+Each environment variable is `ORCHID_MCP_` and the option name in capitals,
+with underscores: `ORCHID_MCP_ALLOW_PORTS=80,443,8080`.  The command line
+wins over the environment.
+
+## Security design
+
+An agent that fetches pages is steered by what it reads, and anything it
+fetches through Tor leaves through a relay run by a stranger.  Orchid-MCP
+is built on these assumptions:
+
+**What leaves the process goes through Tor, and only there.**
+
+- Connections are Orchid streams (`TorClient.getSocketFactory()`); the HTTP
+  client is pinned to `Proxy.NO_PROXY`, so the JVM's proxy settings
+  (`https.proxyHost`, the system proxy selector) cannot send a request
+  around Tor.
+- Host names are never resolved locally.  The exit relay resolves them.
+- Every request uses circuits of its own isolation key, shared with no
+  other program; `tor_new_identity` replaces the key.
+- Orchid's `ClientRejectInternalAddress`, `EnforceDistinctSubnets` and
+  `SafeLogging` are set on explicitly, whatever Orchid's defaults.
+
+**Only the public Internet and the onion network can be reached.**  Every
+URL, and every redirect, is checked before it is requested:
+
+- http and https only, with no user name or password in the URL;
+- only the allowed ports (80 and 443 by default);
+- IPv4 addresses only as four decimal numbers, and only public ones (no
+  loopback, private, link-local such as 169.254.169.254, CGNAT, test or
+  multicast ranges); no other spelling of a number (`2130706433`,
+  `0x7f.1`, `127.1`); no IPv6 literals;
+- no single-label names and no names under `localhost`, `local`,
+  `internal`, `lan`, `home.arpa` and other special-use or private suffixes;
+- onion addresses of version 3 only; no `.exit` names;
+- a redirect from https to plain http is refused (except to an onion
+  service, which is encrypted end to end); at most 5 redirects.
+
+**The agent gets text, bounded, and marked as untrusted.**
+
+- At most 2 MiB is read from a response (after decompression, so a
+  compression bomb stops there) and at most 50,000 characters are
+  returned.
+- Binary content is not downloaded.
+- Only the text a browser would show is kept: scripts, styles, templates and
+  hidden elements (`hidden`, `aria-hidden`, `display:none`,
+  `visibility:hidden`) are dropped.
+- Characters that do not print are removed: control characters,
+  bidirectional overrides, zero-width characters and Unicode tag
+  characters, which can spell out instructions that a reader of the page
+  never sees.
+- The page text is returned between `BEGIN/END UNTRUSTED WEB CONTENT`
+  markers, which the page itself cannot imitate (copies of the markers in
+  the page are replaced).
+
+These measures narrow prompt injection; no server can prevent it.  An
+agent with other powerful tools should not act on fetched text without the
+user's confirmation.
+
+**The Tor network is not a free resource.**  At most 30 requests a minute
+(in bursts of 10) and 4 at a time; every limit has a ceiling that options
+cannot raise.  GET only: no forms are submitted, nothing is posted.
+
+**Every call ends.**  Each tool call has a deadline (60 s by default)
+covering the wait for Tor, the connection, redirects and reading; at the
+deadline the request thread is interrupted and the agent gets an error.
+
+**Standard output carries the protocol only.**  `System.out` is pointed at
+standard error before anything else runs, so no library can write to the
+protocol stream by mistake; Orchid's messages go to standard error, warnings
+only unless `--verbose`, and SafeLogging keeps destinations and relay
+addresses out of them.  MCP clients often keep a server's standard error
+in a log file.
+
+**What Tor does not do for you.**  Tor hides where a request comes from,
+not what it says: an agent that puts a name or an e-mail address in a URL
+gives it away.  Orchid is a different implementation from Tor, and its
+traffic can be told apart from Tor's by an observer; plain http is visible
+to the exit relay, which can also change it.  The `tor_fetch` description
+tells the agent the first of these.
+
+## Testing
+
+`./gradlew test` runs the unit tests; they use no network beyond a local
+HTTP server.
+
+`TestNetworkServer` (in the test sources) runs the same server on a private
+Tor network made with [chutney](https://gitlab.torproject.org/tpo/core/chutney),
+for integration tests by hand.  It allows fetching the test network's own
+web server on 127.0.0.1; everything else is checked as usual.
+
+## License
+
+BSD 3-Clause; see `LICENSE`.  Orchid, the MCP Java SDK, OkHttp and jsoup are
+under their own licenses.
