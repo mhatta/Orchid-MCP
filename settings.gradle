@@ -1,0 +1,16 @@
+rootProject.name = 'orchid-mcp'
+
+// Build against an Orchid checkout instead of a published release:
+//
+//   ./gradlew build -PorchidDir=../Orchid
+//
+// CI uses this to build with an Orchid release that is not on Maven Central
+// yet (see .github/workflows/ci.yml).
+def orchidDir = providers.gradleProperty('orchidDir').getOrNull()
+if (orchidDir != null) {
+    includeBuild(orchidDir) {
+        dependencySubstitution {
+            substitute module('org.mhatta:orchid') using project(':')
+        }
+    }
+}
