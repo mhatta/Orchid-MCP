@@ -12,7 +12,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.subgraph.orchid.CircuitInfo;
 import com.subgraph.orchid.OpenFailedException;
+import com.subgraph.orchid.RelayInfo;
+import com.subgraph.orchid.StreamInfo;
 import com.subgraph.orchid.ResolveResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -23,8 +26,8 @@ import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 import okhttp3.HttpUrl;
 
 /**
- * The tools: tor_status, tor_fetch, tor_resolve, tor_check_exit and
- * tor_new_identity.
+ * The tools: tor_status, tor_fetch, tor_resolve, tor_circuits,
+ * tor_check_exit and tor_new_identity.
  *
  * <p>Every call that uses the network runs on a pool of its own, at most
  * {@link Config#maxConcurrent()} at a time and {@link Config#requestsPerMinute()}
@@ -63,7 +66,7 @@ public final class Tools {
     }
 
     public List<SyncToolSpecification> specifications() {
-        return List.of(status(), fetch(), resolve(), checkExit(), newIdentity());
+        return List.of(status(), fetch(), resolve(), circuits(), checkExit(), newIdentity());
     }
 
     /* tor_status */
@@ -250,6 +253,77 @@ public final class Tools {
         sb.append("Note: the answer of one exit relay's resolver, which can lie; tor_fetch has the exit "
                 + "look the name up again.");
         return sb.toString();
+    }
+
+    /* tor_circuits */
+
+    private SyncToolSpecification circuits() {
+        final Tool tool = Tool.builder("tor_circuits", schema("{}", List.of()))
+                .title("Tor circuits")
+                .description("Lists the Tor circuits that carry this server's requests: for each, the exit "
+                        + "relay's nickname and country (or that it goes to an onion service), its age, and the "
+                        + "streams on it. Requests to different sites use different circuits. The entry guard "
+                        + "and middle relays are not shown. Does not start Tor or use the network.")
+                .annotations(ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
+                        .idempotentHint(false).openWorldHint(false).build())
+                .build();
+        return SyncToolSpecification.builder().tool(tool).callHandler((exchange, request) -> {
+            final List<CircuitInfo> list = tor.circuits();
+            return ok(list == null ? "Tor has not started; no circuits." : formatCircuits(list));
+        }).build();
+    }
+
+    /*
+     * The circuits of streams (to exits and onion services) that are built
+     * or being built.  Orchid's own directory circuits and the circuits it
+     * builds in advance are left out.  Of the path, only the last hop of
+     * an exit circuit: the entry guard identifies this client for months,
+     * and the middle relay says nothing an agent needs.
+     */
+    static String formatCircuits(List<CircuitInfo> circuits) {
+        final StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (CircuitInfo c : circuits) {
+            final boolean exit = c.getPurpose() == CircuitInfo.Purpose.EXIT;
+            if (!exit && c.getPurpose() != CircuitInfo.Purpose.ONION_SERVICE) {
+                continue;
+            }
+            if (c.getState() != CircuitInfo.State.OPEN && c.getState() != CircuitInfo.State.BUILDING) {
+                continue;
+            }
+            n++;
+            sb.append("Circuit ").append(n).append(": ").append(exit ? "exit" : "onion service")
+                    .append(", ").append(c.getState().name().toLowerCase(java.util.Locale.ROOT));
+            if (c.getSecondsDirty() > 0) {
+                sb.append(", in use for ").append(c.getSecondsDirty()).append(" s");
+            }
+            sb.append('\n');
+            final List<RelayInfo> path = c.getPath();
+            if (exit && c.getState() == CircuitInfo.State.OPEN && !path.isEmpty()) {
+                final RelayInfo last = path.get(path.size() - 1);
+                sb.append("  Exit: ").append(Text.clip(Text.sanitize(String.valueOf(last.getNickname())), 19))
+                        .append(" (").append(last.getCountryCode() == null ? "country unknown"
+                                : last.getCountryCode().toUpperCase(java.util.Locale.ROOT)).append(")\n");
+            }
+            for (StreamInfo s : c.getStreams()) {
+                sb.append("  Stream: ");
+                switch (s.getKind()) {
+                    case RESOLVE -> sb.append("name lookup");
+                    case ONION_SERVICE -> sb.append("onion service");
+                    default -> sb.append("to");
+                }
+                if (s.getHost() != null) {
+                    sb.append(' ').append(Text.clip(Text.sanitize(s.getHost()), 100));
+                    if (s.getPort() > 0) {
+                        sb.append(':').append(s.getPort());
+                    }
+                }
+                sb.append(", ").append(s.getAgeMillis() / 1000).append(" s, ")
+                        .append(s.getBytesReceived()).append(" bytes received\n");
+            }
+        }
+        return n == 0 ? "No circuits carry requests now (Orchid builds them when a request needs one)."
+                : sb.toString().stripTrailing();
     }
 
     /* tor_check_exit */

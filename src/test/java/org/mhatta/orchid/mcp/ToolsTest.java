@@ -15,6 +15,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.After;
 import org.junit.Test;
 
+import com.subgraph.orchid.CircuitInfo;
+import com.subgraph.orchid.RelayInfo;
+import com.subgraph.orchid.StreamInfo;
+import com.subgraph.orchid.TorClient;
+
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
@@ -134,7 +139,8 @@ public class ToolsTest {
 
     @Test
     public void theToolsOffered() throws Exception {
-        assertEquals(List.of("tor_status", "tor_fetch", "tor_resolve", "tor_check_exit", "tor_new_identity"),
+        assertEquals(List.of("tor_status", "tor_fetch", "tor_resolve", "tor_circuits", "tor_check_exit",
+                "tor_new_identity"),
                 tools().specifications().stream().map(s -> s.tool().name()).toList());
     }
 
@@ -151,7 +157,7 @@ public class ToolsTest {
         }
 
         @Override
-        public synchronized com.subgraph.orchid.TorClient start() {
+        public synchronized TorClient start() {
             throw new AssertionError("Tor was started");
         }
     }
@@ -167,6 +173,30 @@ public class ToolsTest {
             assertTrue(name, r.isError());
         }
         assertTrue(call(t, "tor_resolve", Map.of()).isError());
+    }
+
+    @Test
+    public void circuitsShowTheExitButNotTheGuard() throws Exception {
+        final RelayInfo guard = new RelayInfo("AAAA", "MyGuard", "de");
+        final RelayInfo middle = new RelayInfo("BBBB", "Middle", "fr");
+        final RelayInfo exit = new RelayInfo("CCCC", "TheExit", "nl");
+        final List<CircuitInfo> list = List.of(
+                new CircuitInfo(CircuitInfo.Purpose.EXIT,
+                        CircuitInfo.State.OPEN, List.of(guard, middle, exit), 1, true, 12,
+                        List.of(new StreamInfo(StreamInfo.Kind.EXIT,
+                                "www.example.com", 443, 3000, 500, 20000))),
+                new CircuitInfo(CircuitInfo.Purpose.DIRECTORY,
+                        CircuitInfo.State.OPEN, List.of(guard), 0, false, 0));
+        final String out = Tools.formatCircuits(list);
+        assertTrue(out, out.contains("Exit: TheExit (NL)"));
+        assertTrue(out, out.contains("www.example.com:443"));
+        assertFalse(out, out.contains("MyGuard"));
+        assertFalse(out, out.contains("Middle"));
+        assertFalse(out, out.contains("Circuit 2"));
+        assertTrue(Tools.formatCircuits(List.of()).startsWith("No circuits"));
+
+        final Config c = Config.defaults();
+        assertTrue(text(call(new Tools(c, new NoTor(c), pool), "tor_circuits", Map.of())).contains("not started"));
     }
 
     @Test

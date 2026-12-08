@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import com.subgraph.orchid.ApplicationProperties;
+import com.subgraph.orchid.CircuitInfo;
 import com.subgraph.orchid.OpenFailedException;
 import com.subgraph.orchid.ResolveResult;
 import com.subgraph.orchid.TorClient;
@@ -163,6 +164,15 @@ public class TorService {
             key = processKey + "|" + siteOf(new HttpUrl.Builder().scheme("http").host(host).build());
         }
         return c.resolve(host, key, Math.max(1, timeoutMillis));
+    }
+
+    /** Orchid's circuits now, or null if Tor has not started (this does not start it). */
+    public List<CircuitInfo> circuits() {
+        final TorClient c;
+        synchronized (this) {
+            c = client;
+        }
+        return c == null ? null : c.getCircuits();
     }
 
     /** How many sites have their own circuits now. */
