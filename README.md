@@ -1,5 +1,10 @@
 # Orchid-MCP
 
+[![CI](https://github.com/mhatta/Orchid-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/mhatta/Orchid-MCP/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mhatta/Orchid-MCP)](https://github.com/mhatta/Orchid-MCP/releases/latest)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
+[![Java 17+](https://img.shields.io/badge/java-17%2B-orange)](#building)
+
 An [MCP](https://modelcontextprotocol.io/) server that lets AI agents fetch
 web pages and onion services through the Tor network.  The Tor client is
 [Orchid](https://github.com/mhatta/Orchid), embedded in the same Java
