@@ -87,7 +87,8 @@ public final class Main {
             tor.start();
         }
         System.err.println(NAME + " " + VERSION + " (Orchid " + TorService.orchidVersion()
-                + ") ready on stdio; data directory " + config.dataDirectory());
+                + ") ready on stdio; data directory " + config.dataDirectory() + "; Tor settings: "
+                + config.torrc().summary());
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> shutdown(server, tor, pool), "orchid-mcp shutdown"));
         try {

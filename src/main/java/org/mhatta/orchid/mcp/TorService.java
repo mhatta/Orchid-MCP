@@ -83,8 +83,11 @@ public class TorService {
             final TorClient c = new TorClient();
             final TorConfig tc = c.getConfig();
             tc.setDataDirectory(config.dataDirectory());
+            // Checked when the server started (Config.parse)
+            config.torrc().applyTo(tc);
             // Defaults that matter here, set explicitly so that a change of
-            // Orchid's defaults cannot loosen them:
+            // Orchid's defaults cannot loosen them (and after --config, which
+            // cannot set them either):
             tc.setClientRejectInternalAddress(true);
             tc.setEnforceDistinctSubnets(true);
             tc.setSafeLogging(true);

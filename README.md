@@ -82,6 +82,7 @@ a minute without one.  `--start eager` connects at once instead.
 | Option (environment variable) | Default | Limit |
 | --- | --- | --- |
 | `--data-dir DIR` (`ORCHID_MCP_DATA_DIR`) | `~/.local/share/orchid-mcp`, `~/Library/Application Support/orchid-mcp`, `%LOCALAPPDATA%\orchid-mcp` | |
+| `--config FILE` | none | see below |
 | `--start lazy\|eager` | lazy | |
 | `--timeout SECONDS` | 60 | 180 |
 | `--max-response-bytes N` | 2 MiB | 16 MiB |
@@ -95,6 +96,35 @@ a minute without one.  `--start eager` connects at once instead.
 Each environment variable is `ORCHID_MCP_` and the option name in capitals,
 with underscores: `ORCHID_MCP_ALLOW_PORTS=80,443,8080`.  The command line
 wins over the environment.
+
+### Tor settings (`--config`)
+
+Bridges, the countries of exits and keys for onion services that need
+client authorization are the user's settings, not the agent's: they come
+from a torrc-like file, never from a tool's arguments.
+
+```
+# Bridges, where the Tor network is blocked
+UseBridges 1
+Bridge webtunnel 192.0.2.1:443 <fingerprint> url=https://example.com/path ver=0.0.1
+
+# Exits in these countries only (a smaller set of exits: easier to watch)
+ExitNodes {de},{nl}
+StrictNodes 1
+
+# Keys for onion services with client authorization, as Tor keeps them:
+# <address>:descriptor:x25519:<key> in each *.auth_private file
+ClientOnionAuthDir /home/me/.config/orchid-mcp/onion-auth
+```
+
+The options are Orchid's (`TorConfigProperties`), named as in Tor.  An
+unknown option or a bad value stops the server at start-up, with the line
+number; the value is not repeated, as it may be a bridge or a key.  The
+options that keep requests inside Tor and off the local network
+(`ClientRejectInternalAddresses`, `EnforceDistinctSubnets`, `SafeLogging`)
+cannot be set here, nor `DataDirectory` (use `--data-dir`).  Keep the file
+and the key directory readable by you only (`chmod 600`); Orchid-MCP warns
+if others can read them.
 
 ## Security design
 

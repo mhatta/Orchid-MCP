@@ -49,10 +49,11 @@ public final class Config {
     final Set<Integer> allowedPorts;
     final String userAgent;
     final boolean logInfo;
+    final TorrcFile torrc;
 
     private Config(File dataDirectory, StartMode startMode, int timeoutSeconds, int maxResponseBytes,
             int maxTextChars, int maxConcurrent, int requestsPerMinute, Set<Integer> allowedPorts,
-            String userAgent, boolean logInfo) {
+            String userAgent, boolean logInfo, TorrcFile torrc) {
         this.dataDirectory = dataDirectory;
         this.startMode = startMode;
         this.timeoutSeconds = timeoutSeconds;
@@ -63,6 +64,7 @@ public final class Config {
         this.allowedPorts = Collections.unmodifiableSet(allowedPorts);
         this.userAgent = userAgent;
         this.logInfo = logInfo;
+        this.torrc = torrc;
     }
 
     public File dataDirectory() { return dataDirectory; }
@@ -75,10 +77,12 @@ public final class Config {
     public Set<Integer> allowedPorts() { return allowedPorts; }
     public String userAgent() { return userAgent; }
     public boolean logInfo() { return logInfo; }
+    /** Tor settings of the --config file; empty without one. */
+    public TorrcFile torrc() { return torrc; }
 
     /** Thrown for a setting that cannot be used; the message says which and why. */
     public static final class ConfigException extends Exception {
-        ConfigException(String message) {
+        public ConfigException(String message) {
             super(message);
         }
     }
@@ -89,6 +93,7 @@ public final class Config {
             "An MCP server (stdio) that fetches web pages and onion services through Tor.",
             "",
             "  --data-dir DIR          Orchid's data directory (ORCHID_MCP_DATA_DIR)",
+            "  --config FILE           Tor settings, torrc-like: bridges, ExitNodes, ClientOnionAuthDir, ...",
             "  --start lazy|eager      start Tor at the first request (default) or at once (ORCHID_MCP_START)",
             "  --timeout SECONDS       time limit of one tool call, at most " + MAX_TIMEOUT_SECONDS
                     + " (default " + DEFAULT_TIMEOUT_SECONDS + ")",
@@ -156,7 +161,7 @@ public final class Config {
 
         final Set<String> known = new TreeSet<>(java.util.Arrays.asList("data-dir", "start", "timeout",
                 "max-response-bytes", "max-text-chars", "max-concurrent", "requests-per-minute",
-                "allow-ports", "user-agent", "verbose"));
+                "allow-ports", "user-agent", "verbose", "config"));
         for (String name : values.keySet()) {
             if (!known.contains(name)) {
                 throw new ConfigException("Unknown option: --" + name + "\n\n" + USAGE);
@@ -189,7 +194,10 @@ public final class Config {
             throw new ConfigException("--user-agent must be 1 to 512 printable ASCII characters");
         }
         final boolean verbose = Boolean.parseBoolean(values.getOrDefault("verbose", "false"));
-        return new Config(dataDir, start, timeout, maxBytes, maxChars, concurrent, perMinute, ports, ua, verbose);
+        final TorrcFile torrc = values.containsKey("config")
+                ? TorrcFile.read(new File(values.get("config"))) : TorrcFile.empty();
+        return new Config(dataDir, start, timeout, maxBytes, maxChars, concurrent, perMinute, ports, ua, verbose,
+                torrc);
     }
 
     private static int intOption(Map<String, String> values, String name, int def, int min, int max)
