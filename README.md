@@ -13,7 +13,8 @@ process: there is no Tor daemon to install and no local SOCKS port.
 Orchid-MCP speaks MCP over stdio (protocol 2025-11-25) and is meant to be
 started by an MCP client such as Claude Desktop or Claude Code.
 
-**Status:** 0.1.0, Phase 1.  Read-only tools only (GET requests).
+**Status:** 0.2.0.  Read-only tools only (GET requests and name lookups).
+See `CHANGELOG.md`.
 
 ## Tools
 
@@ -209,6 +210,14 @@ gives it away.  Orchid is a different implementation from Tor, and its
 traffic can be told apart from Tor's by an observer; plain http is visible
 to the exit relay, which can also change it.  The `tor_fetch` description
 tells the agent the first of these.
+
+Requests say they come from Firefox (the User-Agent of Tor Browser's
+Firefox ESR), but they are made by OkHttp and the JDK's TLS: the TLS
+ClientHello, the HTTP/2 settings and the order of the headers are not
+Firefox's, and a site that looks at them can tell that the request does
+not come from a browser.  Orchid-MCP does not try to hide this; it is
+not Tor Browser, and a site that must not know it is talking to a
+program should be visited with Tor Browser.
 
 ## Testing
 
