@@ -55,10 +55,44 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
 }
 
+// The integration check against a Tor test network (chutney): see
+// tools/chutney/run.sh.  Its own source set, as it needs JDK 21 (it installs
+// a name resolver of its own, java.net.spi); the server stays on Java 17.
+sourceSets {
+    chutney {
+        compileClasspath += sourceSets.main.output + sourceSets.test.output
+        runtimeClasspath += sourceSets.main.output + sourceSets.test.output
+    }
+}
+
+configurations {
+    chutneyImplementation.extendsFrom testImplementation
+    chutneyRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 17
     options.compilerArgs += ['-Xlint:all,-serial,-processing']
+}
+
+tasks.named('compileChutneyJava') {
+    javaCompiler = javaToolchains.compilerFor {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    options.release = 21
+}
+
+// ./gradlew chutneyCheck -Pchutney.nodes=/path/to/chutney/net/nodes
+tasks.register('chutneyCheck', JavaExec) {
+    group = 'verification'
+    description = 'Runs Orchid-MCP against a running chutney network (-Pchutney.nodes=DIR).'
+    classpath = sourceSets.chutney.runtimeClasspath
+    mainClass = 'org.mhatta.orchid.mcp.ChutneyCheck'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    args = [project.findProperty('chutney.nodes') ?: 'chutney/net/nodes']
 }
 
 application {
@@ -79,4 +113,7 @@ jar {
 test {
     // Tests never touch the Tor network.
     systemProperty 'java.net.preferIPv4Stack', 'true'
+    // StdioProcessTest starts the server with it (a test worker's own
+    // java.class.path need not hold the test runtime classpath)
+    systemProperty 'orchid.mcp.testClasspath', sourceSets.test.runtimeClasspath.asPath
 }

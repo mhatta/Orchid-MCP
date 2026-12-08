@@ -213,12 +213,28 @@ tells the agent the first of these.
 ## Testing
 
 `./gradlew test` runs the unit tests; they use no network beyond a local
-HTTP server.
+HTTP server.  One of them starts the server as a separate process, as an MCP
+client does, and checks that every line on its standard output is a
+JSON-RPC message.
 
-`TestNetworkServer` (in the test sources) runs the same server on a private
-Tor network made with [chutney](https://gitlab.torproject.org/tpo/core/chutney),
-for integration tests by hand.  It allows fetching the test network's own
-web server on 127.0.0.1; everything else is checked as usual.
+The integration check runs the server against a private Tor network made
+with [chutney](https://gitlab.torproject.org/tpo/core/chutney) (CI: the
+`chutney` job):
+
+```sh
+python3 -m venv venv && venv/bin/pip install --require-hashes -r tools/chutney/requirements.txt
+PATH="$PWD/venv/bin:$PATH" tools/chutney/run.sh /path/to/chutney
+```
+
+It needs `tor`, `tor-gencert` and JDK 21 (the check installs a name resolver
+of its own; the server itself stays on Java 17).  `CHUTNEY_IPV4_ONLY=1` is
+for machines without IPv6.  The check (`src/chutney`) speaks MCP to the
+server (`TestNetworkServer`: the same server with the test network's
+authorities) and has it fetch a page through an exit and through the test
+network's onion service, list its circuits, and end when standard input
+closes.  Standard output must carry JSON-RPC only, and the server's JVM must
+never have looked up a name of a request itself; a lookup it makes on
+purpose at start-up is the control that the count works.
 
 ## License
 

@@ -55,10 +55,18 @@ public final class Main {
         }
 
         installOrchidLogging(config.logInfo());
+        serve(config, new TorService(config), null, protocolOut);
+    }
 
-        final TorService tor = new TorService(config);
+    /**
+     * Serves MCP on standard input and {@code protocolOut} until the client
+     * closes standard input, then exits the JVM (the shutdown hook stops
+     * Tor).  {@code urlCheck}: null for {@link TargetPolicy}; the test
+     * network's server passes its own.
+     */
+    static void serve(Config config, TorService tor, Fetcher.UrlCheck urlCheck, OutputStream protocolOut) {
         final ExecutorService pool = Executors.newFixedThreadPool(config.maxConcurrent(), daemonThreads());
-        final Tools tools = new Tools(config, tor, pool);
+        final Tools tools = new Tools(config, tor, pool, urlCheck);
 
         final CountDownLatch stdinClosed = new CountDownLatch(1);
         final InputStream protocolIn = new FilterInputStream(new FileInputStream(FileDescriptor.in)) {
