@@ -63,8 +63,9 @@ public class StdioProcessTest {
 
         final ObjectMapper json = new ObjectMapper();
         final List<JsonNode> messages = new ArrayList<>();
-        try (OutputStream in = p.getOutputStream();
-                BufferedReader out = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+        // Not a resource of the try: it is closed in the middle, to end the server
+        final OutputStream in = p.getOutputStream();
+        try (BufferedReader out = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
             for (String r : REQUESTS) {
                 in.write((r + "\n").getBytes(StandardCharsets.UTF_8));
             }
