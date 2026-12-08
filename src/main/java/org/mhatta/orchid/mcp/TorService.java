@@ -2,8 +2,14 @@ package org.mhatta.orchid.mcp;
 
 import java.net.Proxy;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -12,14 +18,21 @@ import com.subgraph.orchid.TorClient;
 import com.subgraph.orchid.TorConfig;
 import com.subgraph.orchid.sockets.OrchidSocketFactory;
 
+import okhttp3.ConnectionPool;
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 
 /**
- * The embedded Tor client, and the HTTP client that goes through it.
+ * The embedded Tor client, and the HTTP clients that go through it.
  *
- * <p>All requests of this server share one isolation key, and so circuits
- * that no other program uses; {@link #newIdentity()} replaces the key, so
- * that later requests cannot be linked to earlier ones by their circuits.
+ * <p>Requests to different sites use different circuits, as Tor Browser
+ * keeps them apart by the site in the URL bar: the isolation key of a
+ * request is a key of this process and the site of the URL
+ * ({@link #siteOf(HttpUrl)}).  An exit relay then sees the requests to one
+ * site only, and cannot link an agent's visit to one site with its visit to
+ * another by the circuit they share.  {@link #newIdentity()} replaces the
+ * process key, so that later requests to any site cannot be linked to
+ * earlier ones by their circuits.
  */
 public class TorService {
 
@@ -33,16 +46,24 @@ public class TorService {
         }
     }
 
+    /*
+     * HTTP clients kept, one per site (each with its own connection pool,
+     * so that no connection is ever shared between sites).  Orchid closes
+     * the circuits of isolation keys that are no longer used on its own.
+     */
+    static final int MAX_SITES = 64;
+
     private final Config config;
     private final SecureRandom random = new SecureRandom();
     private TorClient client;           // guarded by this
-    private String isolationKey;        // guarded by this
-    private OkHttpClient http;          // guarded by this
+    private String processKey;          // guarded by this
     private boolean stopped;            // guarded by this
+    /* site -> client, least recently used first; guarded by this */
+    private final LinkedHashMap<String, OkHttpClient> clients = new LinkedHashMap<>(16, 0.75f, true);
 
     public TorService(Config config) {
         this.config = config;
-        this.isolationKey = newKey();
+        this.processKey = newKey();
     }
 
     /**
@@ -99,12 +120,54 @@ public class TorService {
         c.waitUntilReady(Math.max(1, millis));
     }
 
-    /** The HTTP client for the current isolation key. */
-    public synchronized OkHttpClient http() {
-        if (http == null) {
-            http = buildHttpClient(start(), isolationKey);
+    /** The HTTP client for requests to the site of {@code url}. */
+    public OkHttpClient http(HttpUrl url) {
+        final List<OkHttpClient> evicted = new ArrayList<>();
+        final OkHttpClient h;
+        synchronized (this) {
+            final TorClient c = start();
+            final String site = siteOf(url);
+            OkHttpClient found = clients.get(site);
+            if (found == null) {
+                found = buildHttpClient(c, processKey + "|" + site);
+                clients.put(site, found);
+                final Iterator<Map.Entry<String, OkHttpClient>> it = clients.entrySet().iterator();
+                while (clients.size() > MAX_SITES && it.hasNext()) {
+                    evicted.add(it.next().getValue());
+                    it.remove();
+                }
+            }
+            h = found;
         }
-        return http;
+        for (OkHttpClient e : evicted) {
+            e.connectionPool().evictAll();
+        }
+        return h;
+    }
+
+    /** How many sites have their own circuits now. */
+    public synchronized int siteCount() {
+        return clients.size();
+    }
+
+    /**
+     * The site a URL belongs to, for its circuits: the registrable domain
+     * ("eTLD+1", from the public suffix list: www.example.co.uk and
+     * example.co.uk are one site), an onion service's address without
+     * subdomains, or an address literal as it is.  A name that is itself a
+     * public suffix, or that the list does not know, is its own site.
+     */
+    static String siteOf(HttpUrl url) {
+        final String host = url.host().toLowerCase(Locale.ROOT);
+        if (host.endsWith(".onion")) {
+            final String[] labels = host.split("\\.");
+            return labels.length >= 2 ? labels[labels.length - 2] + ".onion" : host;
+        }
+        if (host.indexOf(':') >= 0 || host.chars().allMatch(ch -> ch == '.' || (ch >= '0' && ch <= '9'))) {
+            return host;
+        }
+        final String top = url.topPrivateDomain();
+        return top != null ? top : host;
     }
 
     /*
@@ -127,6 +190,7 @@ public class TorService {
         return new OkHttpClient.Builder()
                 .proxy(Proxy.NO_PROXY)
                 .socketFactory(tor.getSocketFactory(isolationKey))
+                .connectionPool(new ConnectionPool(4, 2, TimeUnit.MINUTES))
                 .dns(host -> Collections.singletonList(OrchidSocketFactory.unresolvedAddress(host)))
                 .followRedirects(false)
                 .followSslRedirects(false)
@@ -139,21 +203,22 @@ public class TorService {
     }
 
     /**
-     * A new isolation key (new circuits for later requests) and Orchid's
-     * NEWNYM.  Returns the milliseconds until Orchid's new identity takes
-     * effect (Orchid allows one every 10 seconds), 0 if at once.
+     * A new process key (new circuits for later requests to every site)
+     * and Orchid's NEWNYM.  Returns the milliseconds until Orchid's new
+     * identity takes effect (Orchid allows one every 10 seconds), 0 if at
+     * once.
      */
     public long newIdentity() {
         final TorClient c;
-        final OkHttpClient old;
+        final List<OkHttpClient> old;
         synchronized (this) {
-            isolationKey = newKey();
-            old = http;
-            http = null;
+            processKey = newKey();
+            old = new ArrayList<>(clients.values());
+            clients.clear();
             c = client;
         }
-        if (old != null) {
-            old.connectionPool().evictAll();
+        for (OkHttpClient h : old) {
+            h.connectionPool().evictAll();
         }
         return c == null ? 0 : c.newIdentity();
     }
@@ -165,18 +230,17 @@ public class TorService {
      * {@link StoppedException}.
      */
     public void stop() {
-        final OkHttpClient h;
+        final List<OkHttpClient> old;
         final TorClient c;
         synchronized (this) {
             stopped = true;
-            h = http;
+            old = new ArrayList<>(clients.values());
+            clients.clear();
             c = client;
-            http = null;
             client = null;
         }
-        if (h != null) {
+        for (OkHttpClient h : old) {
             h.connectionPool().evictAll();
-            h.dispatcher().executorService().shutdown();
         }
         if (c != null) {
             // Not under the lock: status() answers while this waits

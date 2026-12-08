@@ -38,6 +38,16 @@ public final class Fetcher {
         }
     }
 
+    /**
+     * The HTTP client for a URL: {@link TorService#http(HttpUrl)}, which
+     * gives each site circuits of its own.  A redirect to another site
+     * goes on with that site's client.
+     */
+    @FunctionalInterface
+    public interface Clients {
+        OkHttpClient forUrl(HttpUrl url);
+    }
+
     /** The check every URL passes before it is requested: {@link TargetPolicy#check(HttpUrl)}. */
     @FunctionalInterface
     public interface UrlCheck {
@@ -58,6 +68,12 @@ public final class Fetcher {
      */
     public Result fetch(OkHttpClient http, HttpUrl url, long deadlineNanos)
             throws FetchException, TargetPolicy.RejectedException, InterruptedException {
+        return fetch(u -> http, url, deadlineNanos);
+    }
+
+    /** {@link #fetch(OkHttpClient, HttpUrl, long)} with the client for each URL from {@code clients}. */
+    public Result fetch(Clients clients, HttpUrl url, long deadlineNanos)
+            throws FetchException, TargetPolicy.RejectedException, InterruptedException {
         final List<String> redirects = new ArrayList<>();
         final List<String> notes = new ArrayList<>();
         HttpUrl current = url;
@@ -74,7 +90,7 @@ public final class Fetcher {
                     .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                     .header("Accept-Language", "en-US,en;q=0.5")
                     .build();
-            final Call call = http.newBuilder()
+            final Call call = clients.forUrl(current).newBuilder()
                     .callTimeout(remaining, TimeUnit.NANOSECONDS)
                     .build()
                     .newCall(request);

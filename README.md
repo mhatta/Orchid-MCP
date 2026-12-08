@@ -107,8 +107,13 @@ is built on these assumptions:
   (`https.proxyHost`, the system proxy selector) cannot send a request
   around Tor.
 - Host names are never resolved locally.  The exit relay resolves them.
-- Every request uses circuits of its own isolation key, shared with no
-  other program; `tor_new_identity` replaces the key.
+- Requests to different sites use different circuits, as in Tor Browser:
+  the isolation key is a key of the process and the site (the registrable
+  domain, such as `example.co.uk` for `www.example.co.uk`; an onion
+  service's address).  An exit relay sees one site's requests, and cannot
+  tie an agent's visit to one site to its visit to another.  A redirect to
+  another site goes on over that site's circuits.  `tor_new_identity`
+  replaces the process key: new circuits for every site.
 - Orchid's `ClientRejectInternalAddress`, `EnforceDistinctSubnets` and
   `SafeLogging` are set on explicitly, whatever Orchid's defaults.
 

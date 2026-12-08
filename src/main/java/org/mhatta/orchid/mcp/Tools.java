@@ -81,7 +81,8 @@ public final class Tools {
                     "Limits: " + config.timeoutSeconds() + " s a call, " + config.maxConcurrent()
                             + " at a time, " + config.requestsPerMinute() + " a minute, ports "
                             + config.allowedPorts() + ", " + config.maxResponseBytes() + " bytes read, "
-                            + config.maxTextChars() + " characters returned");
+                            + config.maxTextChars() + " characters returned",
+                    "Sites with circuits of their own: " + tor.siteCount());
             return ok(text);
         }).build();
     }
@@ -126,7 +127,7 @@ public final class Tools {
             }
             final int timeout = timeoutArg(args.get("timeout_seconds"));
             return networkCall(timeout, deadline -> {
-                final Fetcher.Result r = fetcher.fetch(tor.http(), url, deadline);
+                final Fetcher.Result r = fetcher.fetch(tor::http, url, deadline);
                 return ok(formatFetch(r));
             });
         }).build();
@@ -174,7 +175,8 @@ public final class Tools {
         final Tool tool = Tool.builder("tor_check_exit", schema("{}", List.of()))
                 .title("Check the Tor connection")
                 .description("Asks check.torproject.org whether requests from this server reach the web "
-                        + "through Tor, and from which exit relay address. Starts Tor if needed.")
+                        + "through Tor, and from which exit relay address. Each site gets circuits of its "
+                        + "own, so other sites may see other exits. Starts Tor if needed.")
                 .annotations(ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
                         .idempotentHint(true).openWorldHint(true).build())
                 .build();
@@ -187,7 +189,7 @@ public final class Tools {
                 } catch (TargetPolicy.RejectedException e) {
                     return error("check.torproject.org cannot be reached with these settings: " + e.getMessage());
                 }
-                final Fetcher.Result r = fetcher.fetch(tor.http(), url, deadline);
+                final Fetcher.Result r = fetcher.fetch(tor::http, url, deadline);
                 if (r.status() != 200) {
                     return error("check.torproject.org answered with status " + r.status());
                 }
@@ -211,8 +213,9 @@ public final class Tools {
     private SyncToolSpecification newIdentity() {
         final Tool tool = Tool.builder("tor_new_identity", schema("{}", List.of()))
                 .title("New Tor identity")
-                .description("Uses new Tor circuits for later requests, so that sites cannot link them to "
-                        + "earlier ones by the exit relay. Orchid allows this once every 10 seconds; an "
+                .description("Uses new Tor circuits for later requests to every site, so that sites cannot "
+                        + "link them to earlier ones by the exit relay. (Requests to different sites use "
+                        + "different circuits anyway.) Orchid allows this once every 10 seconds; an "
                         + "earlier call takes effect when the 10 seconds have passed.")
                 .annotations(ToolAnnotations.builder().readOnlyHint(false).destructiveHint(false)
                         .idempotentHint(false).openWorldHint(false).build())
