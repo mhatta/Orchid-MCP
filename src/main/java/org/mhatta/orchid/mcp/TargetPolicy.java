@@ -35,8 +35,25 @@ public final class TargetPolicy {
 
     /** A URL that may not be fetched; the message says why, for the agent. */
     public static final class RejectedException extends Exception {
+        private final String reason;
+
         RejectedException(String message) {
             super(message);
+            this.reason = message;
+        }
+
+        /* The reason, then the host it is about */
+        RejectedException(String reason, String host) {
+            super(reason + ": " + host);
+            this.reason = reason;
+        }
+
+        /**
+         * Why, without the URL's host: for a URL the agent did not write
+         * (a redirect), whose host is the site's text.
+         */
+        public String reason() {
+            return reason;
         }
     }
 
@@ -109,41 +126,41 @@ public final class TargetPolicy {
         }
         if (host.contains(":") || host.startsWith("[")) {
             if (!isPublicIPv6(host)) {
-                throw new RejectedException("Not a public IPv6 address: " + Text.clip(host, 64));
+                throw new RejectedException("Not a public IPv6 address", Text.clip(host, 64));
             }
             return;
         }
         if (DOTTED_QUAD.matcher(host).matches()) {
             if (!isPublicIPv4(host)) {
-                throw new RejectedException("Not a public address: " + host);
+                throw new RejectedException("Not a public address", host);
             }
             return;
         }
         final String[] labels = host.split("\\.", -1);
         for (String label : labels) {
             if (label.isEmpty()) {
-                throw new RejectedException("Malformed host name: " + host);
+                throw new RejectedException("Malformed host name", host);
             }
         }
         // "127.1", "2130706433", "0x7f.0.0.1", "010.0.0.1": numbers that are not a plain dotted quad
         if (NUMERIC_LABEL.matcher(labels[labels.length - 1]).matches()) {
-            throw new RejectedException("Addresses are accepted only as four decimal numbers (a.b.c.d): " + host);
+            throw new RejectedException("Addresses are accepted only as four decimal numbers (a.b.c.d)", host);
         }
         if (host.endsWith(".onion")) {
             checkOnion(labels);
             return;
         }
         if (labels.length < 2) {
-            throw new RejectedException("Single-label host names are not fetched: " + host);
+            throw new RejectedException("Single-label host names are not fetched", host);
         }
         for (String suffix : BLOCKED_SUFFIXES) {
             if (host.equals(suffix) || host.endsWith("." + suffix)) {
-                throw new RejectedException("Names under ." + suffix + " are not on the public Internet: " + host);
+                throw new RejectedException("Names under ." + suffix + " are not on the public Internet", host);
             }
         }
         for (String label : labels) {
             if (label.length() > 63 || !HOST_LABEL.matcher(label).matches()) {
-                throw new RejectedException("Malformed host name: " + Text.clip(host, 100));
+                throw new RejectedException("Malformed host name", Text.clip(host, 100));
             }
         }
         if (host.length() > 253) {

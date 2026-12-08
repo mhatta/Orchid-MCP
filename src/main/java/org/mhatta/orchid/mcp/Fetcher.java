@@ -77,8 +77,9 @@ public final class Fetcher {
         final List<String> redirects = new ArrayList<>();
         final List<String> notes = new ArrayList<>();
         HttpUrl current = url;
+        // The agent's URL; each redirect is checked before it is followed
+        policy.check(current);
         for (int hop = 0; ; hop++) {
-            policy.check(current);
             final long remaining = deadlineNanos - System.nanoTime();
             if (remaining <= 0) {
                 throw new FetchException("Timed out");
@@ -109,8 +110,16 @@ public final class Fetcher {
                         throw new FetchException("The redirect (status " + response.code()
                                 + ") goes to something that is not a valid http or https URL");
                     }
+                    // The site chose where to: say why it was refused, not where it went (C8)
                     if (current.isHttps() && !next.isHttps() && !TargetPolicy.isOnion(next)) {
-                        throw new FetchException("Refused a redirect from https to plain http: " + next.redact());
+                        throw new FetchException("Refused a redirect (status " + response.code()
+                                + ") from https to plain http");
+                    }
+                    try {
+                        policy.check(next);
+                    } catch (TargetPolicy.RejectedException e) {
+                        throw new FetchException("Refused a redirect (status " + response.code()
+                                + ") to a URL that is not fetched: " + e.reason());
                     }
                     redirects.add(response.code() + " -> " + next);
                     current = next;
@@ -128,7 +137,7 @@ public final class Fetcher {
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException();
             }
-            throw new FetchException("Timed out: " + describe(e));
+            throw new FetchException(orchidMessage(e) == null ? "Timed out" : "Timed out (" + describe(e) + ")");
         } catch (IOException e) {
             throw new FetchException("The request failed: " + describe(e));
         }
@@ -224,16 +233,63 @@ public final class Fetcher {
     }
 
     /*
-     * Messages of the socket layer can hold addresses; Orchid scrubs its own
-     * (SafeLogging), but say only what kind of failure it was.
+     * What went wrong, in Orchid-MCP's own words (C8).  The messages of
+     * OkHttp's and the JDK's exceptions can carry what the other end sent:
+     * a status line that is not HTTP ("Unexpected status line: ..."), the
+     * subject and names of a certificate that does not fit the host.  The
+     * site (or, over plain http, the exit relay) writes those, and an error
+     * result is not inside the untrusted-content markers.  So only the kind
+     * of failure is told, and the words of Orchid, which names no site and
+     * no relay (SafeLogging), when Orchid could not open the stream.
      */
     static String describe(IOException e) {
-        final String name = e.getClass().getSimpleName();
-        final String msg = e.getMessage();
-        if (msg == null) {
-            return name;
+        final String orchid = orchidMessage(e);
+        if (orchid != null) {
+            return "Tor could not open the connection: " + Text.clip(Text.sanitize(scrubAddresses(orchid)), 300);
         }
-        return name + ": " + Text.clip(Text.sanitize(scrubAddresses(msg)), 300);
+        if (e instanceof javax.net.ssl.SSLPeerUnverifiedException) {
+            return "the site's TLS certificate is not valid for this host name";
+        }
+        if (e instanceof javax.net.ssl.SSLHandshakeException) {
+            return "the TLS handshake failed (for example, a certificate that is not trusted)";
+        }
+        if (e instanceof javax.net.ssl.SSLException) {
+            return "a TLS error";
+        }
+        if (e instanceof java.net.ProtocolException) {
+            return "the answer is not valid HTTP";
+        }
+        if (e instanceof java.io.InterruptedIOException) {
+            return "no answer in time";
+        }
+        if (e instanceof java.net.ConnectException) {
+            return "the connection could not be opened";
+        }
+        if (e instanceof java.io.EOFException) {
+            return "the connection ended before the answer was complete";
+        }
+        if (e instanceof java.net.SocketException) {
+            return "the connection failed";
+        }
+        return "a connection error (" + e.getClass().getSimpleName() + ")";
+    }
+
+    /*
+     * The message of the exception Orchid's socket threw when it could not
+     * open the stream (OpenFailedException's words, or its timeout), found
+     * among the causes, or null.  OkHttp wraps it in a ConnectException of
+     * its own.
+     */
+    static String orchidMessage(Throwable e) {
+        Throwable t = e;
+        for (int depth = 0; t != null && depth < 8; depth++, t = t.getCause()) {
+            final StackTraceElement[] where = t.getStackTrace();
+            if (where.length > 0 && where[0].getClassName().startsWith("com.subgraph.orchid.")
+                    && t.getMessage() != null) {
+                return t.getMessage();
+            }
+        }
+        return null;
     }
 
     private static final java.util.regex.Pattern IPV4 =
