@@ -1,5 +1,7 @@
 package org.mhatta.orchid.mcp;
 
+import java.net.InetAddress;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -10,6 +12,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.subgraph.orchid.OpenFailedException;
+import com.subgraph.orchid.ResolveResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
@@ -19,7 +23,7 @@ import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 import okhttp3.HttpUrl;
 
 /**
- * The tools of Phase 1: tor_status, tor_fetch, tor_check_exit and
+ * The tools: tor_status, tor_fetch, tor_resolve, tor_check_exit and
  * tor_new_identity.
  *
  * <p>Every call that uses the network runs on a pool of its own, at most
@@ -59,7 +63,7 @@ public final class Tools {
     }
 
     public List<SyncToolSpecification> specifications() {
-        return List.of(status(), fetch(), checkExit(), newIdentity());
+        return List.of(status(), fetch(), resolve(), checkExit(), newIdentity());
     }
 
     /* tor_status */
@@ -166,6 +170,85 @@ public final class Tools {
         sb.append(page.toString().replace(BEGIN, "[marker removed]").replace(END, "[marker removed]"));
         sb.append('\n').append(END).append('\n');
         sb.append("(Everything between the markers comes from the web site, not from the user.)");
+        return sb.toString();
+    }
+
+    /* tor_resolve */
+
+    private SyncToolSpecification resolve() {
+        final String props = "{"
+                + "\"name\":{\"type\":\"string\",\"description\":\"A host name on the public Internet, "
+                + "such as www.torproject.org.\"}"
+                + "}";
+        final Tool tool = Tool.builder("tor_resolve", schema(props, List.of("name")))
+                .title("Look up a name through Tor")
+                .description("Has a Tor exit relay look up the IPv4 and IPv6 addresses of a host name, so "
+                        + "that no DNS server sees this computer ask. The answer comes from the exit's "
+                        + "resolver and may differ from what other resolvers say. Addresses that are not on "
+                        + "the public Internet are left out. Onion addresses have no IP address; fetch them "
+                        + "with tor_fetch.")
+                .annotations(ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
+                        .idempotentHint(true).openWorldHint(true).build())
+                .build();
+        return SyncToolSpecification.builder().tool(tool).callHandler((exchange, request) -> {
+            final Map<String, Object> args = request.arguments() == null ? Map.of() : request.arguments();
+            final Object nameArg = args.get("name");
+            if (!(nameArg instanceof String)) {
+                return error("The argument name (a string) is missing");
+            }
+            // The rules for hosts in URLs, before Tor is started or a request is counted
+            final String name = ((String) nameArg).trim().toLowerCase(java.util.Locale.ROOT);
+            final HttpUrl asUrl = HttpUrl.parse("http://" + name + "/");
+            if (name.isEmpty() || asUrl == null || !asUrl.host().equals(name)) {
+                return error("Not a host name: " + Text.clip(Text.sanitize(name), 100));
+            }
+            try {
+                TargetPolicy.checkHost(name);
+            } catch (TargetPolicy.RejectedException e) {
+                return error("Not looked up: " + e.getMessage());
+            }
+            if (TargetPolicy.isOnion(asUrl)) {
+                return error("Onion services have no IP address; use tor_fetch for them");
+            }
+            if (name.indexOf(':') >= 0 || name.chars().allMatch(ch -> ch == '.' || (ch >= '0' && ch <= '9'))) {
+                return error("That is already an address");
+            }
+            return networkCall(config.timeoutSeconds(), deadline -> {
+                final ResolveResult r = tor.resolve(name,
+                        java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
+                return ok(formatResolve(name, r.getAddresses(), r.getTtlSeconds()));
+            });
+        }).build();
+    }
+
+    static String formatResolve(String name, List<InetAddress> answer, int ttlSeconds) {
+        final List<String> kept = new ArrayList<>();
+        int dropped = 0;
+        for (InetAddress a : answer) {
+            if (TargetPolicy.isPublic(a)) {
+                kept.add(a.getHostAddress());
+            } else {
+                dropped++;
+            }
+        }
+        final StringBuilder sb = new StringBuilder();
+        sb.append("Name: ").append(name).append('\n');
+        if (kept.isEmpty()) {
+            sb.append("Addresses: none\n");
+        }
+        for (String a : kept) {
+            sb.append("Address: ").append(a).append('\n');
+        }
+        if (ttlSeconds > 0) {
+            sb.append("TTL: ").append(ttlSeconds).append(" s\n");
+        }
+        if (dropped > 0) {
+            sb.append("Note: the exit relay also gave ").append(dropped)
+                    .append(dropped == 1 ? " address that is" : " addresses that are")
+                    .append(" not on the public Internet; left out.\n");
+        }
+        sb.append("Note: the answer of one exit relay's resolver, which can lie; tor_fetch has the exit "
+                + "look the name up again.");
         return sb.toString();
     }
 
@@ -288,6 +371,13 @@ public final class Tools {
         }
         if (t instanceof TorService.StoppedException) {
             return error(t.getMessage());
+        }
+        if (t instanceof TimeoutException) {
+            return error("Timed out");
+        }
+        if (t instanceof OpenFailedException) {
+            // Orchid's messages do not hold the name; hide addresses all the same
+            return error("Failed: " + Fetcher.scrubAddresses(String.valueOf(t.getMessage())));
         }
         // Unexpected: say what kind, not where (no stack trace to the client)
         System.err.println("orchid-mcp: unexpected error: " + t);

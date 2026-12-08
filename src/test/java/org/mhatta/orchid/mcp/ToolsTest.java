@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.net.InetAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.After;
 import org.junit.Test;
 
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 
@@ -131,8 +133,55 @@ public class ToolsTest {
     }
 
     @Test
-    public void fourToolsAreOffered() throws Exception {
-        assertEquals(List.of("tor_status", "tor_fetch", "tor_check_exit", "tor_new_identity"),
+    public void theToolsOffered() throws Exception {
+        assertEquals(List.of("tor_status", "tor_fetch", "tor_resolve", "tor_check_exit", "tor_new_identity"),
                 tools().specifications().stream().map(s -> s.tool().name()).toList());
+    }
+
+    /* Calls a tool as the MCP server would */
+    private static CallToolResult call(Tools t, String name, Map<String, Object> args) {
+        return t.specifications().stream().filter(s -> s.tool().name().equals(name)).findFirst().orElseThrow()
+                .callHandler().apply(null, CallToolRequest.builder(name).arguments(args).build());
+    }
+
+    /* Tor that fails the test if anything starts it */
+    private static final class NoTor extends TorService {
+        NoTor(Config config) {
+            super(config);
+        }
+
+        @Override
+        public synchronized com.subgraph.orchid.TorClient start() {
+            throw new AssertionError("Tor was started");
+        }
+    }
+
+    @Test
+    public void namesThatMayNotBeLookedUpAreRefusedBeforeTor() throws Exception {
+        final Config c = Config.defaults();
+        final Tools t = new Tools(c, new NoTor(c), pool);
+        for (String name : new String[] { "localhost", "printer.local", "intranet", "router.home.arpa",
+                "10.0.0.1", "8.8.8.8", "2606:4700:4700::1111", "127.1", "a b.example.com", "x/../y",
+                "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion" }) {
+            final CallToolResult r = call(t, "tor_resolve", Map.of("name", name));
+            assertTrue(name, r.isError());
+        }
+        assertTrue(call(t, "tor_resolve", Map.of()).isError());
+    }
+
+    @Test
+    public void internalAddressesInAnAnswerAreLeftOut() throws Exception {
+        final String out = Tools.formatResolve("www.example.com", List.of(
+                InetAddress.getByName("93.184.215.14"), InetAddress.getByName("127.0.0.1"),
+                InetAddress.getByName("10.1.2.3"), InetAddress.getByName("2606:2800:21f:cb07:6820:80da:af6b:8b2c"),
+                InetAddress.getByName("::1"), InetAddress.getByName("fd00::1")), 300);
+        assertTrue(out.contains("Address: 93.184.215.14"));
+        assertTrue(out.contains("Address: 2606:2800:21f:cb07:6820:80da:af6b:8b2c"));
+        assertFalse(out.contains("127.0.0.1"));
+        assertFalse(out.contains("10.1.2.3"));
+        assertFalse(out.contains("fd00"));
+        assertTrue(out.contains("4 addresses that are not on the public Internet"));
+        assertTrue(Tools.formatResolve("x.example.com", List.of(InetAddress.getByName("127.0.0.1")), 0)
+                .contains("Addresses: none"));
     }
 }

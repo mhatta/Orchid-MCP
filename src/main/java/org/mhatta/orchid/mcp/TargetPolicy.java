@@ -207,6 +207,20 @@ public final class TargetPolicy {
         return true;
     }
 
+    /**
+     * Whether an address that an exit relay gave for a name is on the
+     * public Internet, by the rules for address literals in URLs.  Orchid
+     * 3.2.0 passes on whatever the exit answers, internal addresses
+     * included (C tor drops those): an exit could answer 127.0.0.1 or
+     * 10.0.0.1 for any name.
+     */
+    static boolean isPublic(InetAddress address) {
+        if (address instanceof Inet6Address) {
+            return isPublicIPv6(address.getHostAddress().replaceFirst("%.*$", ""));
+        }
+        return isPublicIPv4(address.getHostAddress());
+    }
+
     /*
      * In 2000::/3, global unicast, and not in a part of it that is not
      * globally reachable or embeds another address: 2001::/23 (IETF

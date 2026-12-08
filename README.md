@@ -21,6 +21,7 @@ started by an MCP client such as Claude Desktop or Claude Code.
 | --- | --- | --- |
 | `tor_status` | Whether Tor is running and how far it is in connecting | none; does not start Tor |
 | `tor_fetch` | GET a URL (http, https or a v3 `.onion`) and return its text | through Tor |
+| `tor_resolve` | Have an exit relay look up a host name's IPv4 and IPv6 addresses | through Tor |
 | `tor_check_exit` | Ask check.torproject.org whether requests come through Tor, and from which exit | through Tor |
 | `tor_new_identity` | New circuits for later requests (at most once every 10 seconds) | Orchid builds new circuits |
 

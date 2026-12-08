@@ -14,6 +14,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import com.subgraph.orchid.ApplicationProperties;
+import com.subgraph.orchid.OpenFailedException;
+import com.subgraph.orchid.ResolveResult;
 import com.subgraph.orchid.TorClient;
 import com.subgraph.orchid.TorConfig;
 import com.subgraph.orchid.sockets.OrchidSocketFactory;
@@ -143,6 +145,24 @@ public class TorService {
             e.connectionPool().evictAll();
         }
         return h;
+    }
+
+    /**
+     * Has an exit relay look up {@code host} (RELAY_RESOLVE), on a circuit
+     * of the name's site, so that the lookup and a later fetch of the site
+     * can share an exit and the lookup is not tied to other sites.  The
+     * caller checks the name first ({@link TargetPolicy#checkHost(String)})
+     * and the answer after (see {@link TargetPolicy#isPublic}).
+     */
+    public ResolveResult resolve(String host, long timeoutMillis)
+            throws InterruptedException, TimeoutException, OpenFailedException {
+        final TorClient c;
+        final String key;
+        synchronized (this) {
+            c = start();
+            key = processKey + "|" + siteOf(new HttpUrl.Builder().scheme("http").host(host).build());
+        }
+        return c.resolve(host, key, Math.max(1, timeoutMillis));
     }
 
     /** How many sites have their own circuits now. */
