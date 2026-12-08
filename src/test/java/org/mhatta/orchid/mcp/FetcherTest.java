@@ -210,5 +210,11 @@ public class FetcherTest {
     public void failureMessagesHideAddresses() {
         final String d = Fetcher.describe(new java.net.ConnectException("Failed to connect to 192.0.2.7:443"));
         assertFalse(d.contains("192.0.2.7"));
+        final String d6 = Fetcher.describe(new java.net.ConnectException(
+                "Failed to connect to /[2001:db8:85a3::8a2e:370:7334]:443 and 2001:db8:0:0:1:0:0:1"));
+        assertFalse(d6, d6.contains("2001"));
+        assertFalse(d6, d6.contains("7334"));
+        // Not an address: a time of day stays
+        assertTrue(Fetcher.describe(new java.io.IOException("timed out at 12:34:56")).contains("12:34:56"));
     }
 }

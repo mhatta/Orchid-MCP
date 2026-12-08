@@ -1,5 +1,8 @@
 package org.mhatta.orchid.mcp;
 
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -10,7 +13,7 @@ import okhttp3.HttpUrl;
  * Which URLs an agent may fetch.  The rules hold for the first URL and for
  * every redirect.
  *
- * <p>Orchid refuses internal IPv4 addresses and "localhost" itself
+ * <p>Orchid refuses internal addresses and "localhost" itself
  * (ClientRejectInternalAddress), and exit relays refuse private addresses
  * after resolving a name.  This class checks again, before anything leaves
  * the process and more strictly, so that a page cannot steer an agent to
@@ -21,7 +24,8 @@ import okhttp3.HttpUrl;
  * <li>only the configured ports (80 and 443 by default);</li>
  * <li>IPv4 addresses only in the dotted-quad form and only public ones;
  *     no other spelling of a number ("2130706433", "0x7f.1", "127.1");</li>
- * <li>no IPv6 literals (Orchid's exits are IPv4 only);</li>
+ * <li>IPv6 addresses only in the global unicast range (2000::/3) and
+ *     outside its documentation, 6to4 and IETF-assignment ranges;</li>
  * <li>no single-label names and no names under special-use or private
  *     suffixes (localhost, local, internal, lan, home.arpa, ...);</li>
  * <li>onion addresses of version 3 only; no .exit names.</li>
@@ -104,7 +108,10 @@ public final class TargetPolicy {
             throw new RejectedException("The URL has no host");
         }
         if (host.contains(":") || host.startsWith("[")) {
-            throw new RejectedException("IPv6 addresses are not supported: Orchid's exits are IPv4 only");
+            if (!isPublicIPv6(host)) {
+                throw new RejectedException("Not a public IPv6 address: " + Text.clip(host, 64));
+            }
+            return;
         }
         if (DOTTED_QUAD.matcher(host).matches()) {
             if (!isPublicIPv4(host)) {
@@ -196,6 +203,50 @@ public final class TargetPolicy {
         }
         if (a == 203 && b == 0 && c == 113) {
             return false;                               // TEST-NET-3
+        }
+        return true;
+    }
+
+    /*
+     * In 2000::/3, global unicast, and not in a part of it that is not
+     * globally reachable or embeds another address: 2001::/23 (IETF
+     * protocol assignments, Teredo, benchmarking, ORCHID), 2001:db8::/32
+     * and 3fff::/20 (documentation), 2002::/16 (6to4, which carries an IPv4
+     * address that may be private).  OkHttp gives the host of an IPv6 URL
+     * as a canonical literal without brackets, which getByName() reads
+     * without a lookup.
+     */
+    static boolean isPublicIPv6(String literal) {
+        if (literal.isEmpty() || literal.chars().anyMatch(ch -> !(ch == ':' || ch == '.'
+                || (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')))) {
+            return false;   // not a literal (a zone, brackets): never a name lookup
+        }
+        final InetAddress a;
+        try {
+            a = InetAddress.getByName(literal);
+        } catch (UnknownHostException e) {
+            return false;
+        }
+        if (!(a instanceof Inet6Address)) {
+            return false;   // ::ffff:a.b.c.d, which Java reads as IPv4
+        }
+        final byte[] b = a.getAddress();
+        final int w0 = ((b[0] & 0xff) << 8) | (b[1] & 0xff);
+        final int w1 = ((b[2] & 0xff) << 8) | (b[3] & 0xff);
+        if ((w0 & 0xe000) != 0x2000) {
+            return false;   // outside 2000::/3: loopback, ULA, link local, multicast, mapped, ...
+        }
+        if (w0 == 0x2001 && (w1 & 0xfe00) == 0) {
+            return false;   // 2001::/23
+        }
+        if (w0 == 0x2001 && w1 == 0x0db8) {
+            return false;   // 2001:db8::/32
+        }
+        if (w0 == 0x2002) {
+            return false;   // 2002::/16
+        }
+        if ((w0 & 0xfff0) == 0x3ff0) {
+            return false;   // 3fff::/20
         }
         return true;
     }

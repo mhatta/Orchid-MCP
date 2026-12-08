@@ -125,7 +125,10 @@ URL, and every redirect, is checked before it is requested:
 - IPv4 addresses only as four decimal numbers, and only public ones (no
   loopback, private, link-local such as 169.254.169.254, CGNAT, test or
   multicast ranges); no other spelling of a number (`2130706433`,
-  `0x7f.1`, `127.1`); no IPv6 literals;
+  `0x7f.1`, `127.1`);
+- IPv6 addresses only in the global unicast range 2000::/3, and not in
+  its documentation (2001:db8::/32, 3fff::/20), 6to4 (2002::/16) or IETF
+  assignment (2001::/23, with Teredo) parts;
 - no single-label names and no names under `localhost`, `local`,
   `internal`, `lan`, `home.arpa` and other special-use or private suffixes;
 - onion addresses of version 3 only; no `.exit` names;

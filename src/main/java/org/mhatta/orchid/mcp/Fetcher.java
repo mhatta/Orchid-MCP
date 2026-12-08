@@ -229,11 +229,29 @@ public final class Fetcher {
      */
     static String describe(IOException e) {
         final String name = e.getClass().getSimpleName();
-        String msg = e.getMessage();
+        final String msg = e.getMessage();
         if (msg == null) {
             return name;
         }
-        msg = msg.replaceAll("(?<![0-9.])(?:[0-9]{1,3}\\.){3}[0-9]{1,3}(?![0-9.])", "[address]");
-        return name + ": " + Text.clip(Text.sanitize(msg), 300);
+        return name + ": " + Text.clip(Text.sanitize(scrubAddresses(msg)), 300);
+    }
+
+    private static final java.util.regex.Pattern IPV4 =
+            java.util.regex.Pattern.compile("(?<![0-9.])(?:[0-9]{1,3}\\.){3}[0-9]{1,3}(?![0-9.])");
+    /* Hex groups and colons; taken as an address with "::" or at least 3 colons (not a time of day) */
+    private static final java.util.regex.Pattern IPV6 =
+            java.util.regex.Pattern.compile("(?<![0-9A-Fa-f:])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![0-9A-Fa-f:])");
+
+    /* IPv4 and IPv6 addresses replaced by [address] */
+    static String scrubAddresses(String msg) {
+        final java.util.regex.Matcher m = IPV6.matcher(IPV4.matcher(msg).replaceAll("[address]"));
+        final StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            final String s = m.group();
+            final boolean address = s.contains("::") || s.chars().filter(ch -> ch == ':').count() >= 3;
+            m.appendReplacement(sb, address ? "[address]" : java.util.regex.Matcher.quoteReplacement(s));
+        }
+        m.appendTail(sb);
+        return sb.toString();
     }
 }

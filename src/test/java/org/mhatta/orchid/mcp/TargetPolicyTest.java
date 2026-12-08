@@ -97,12 +97,27 @@ public class TargetPolicyTest {
     }
 
     @Test
-    public void ipv6LiteralsAreRejected() {
+    public void onlyPublicIpv6LiteralsAreAllowed() {
+        allowed("https://[2606:4700:4700::1111]/");
+        allowed("http://[2a00:1450:4001:80b::200e]/");
+        allowed("https://[2001:4860:4860::8888]/");       // 2001:4800::/23 is not 2001::/23
         rejected("http://[::1]/");
+        rejected("http://[::]/");
         rejected("http://[::ffff:127.0.0.1]/");
+        // OkHttp reads a mapped address as the IPv4 address, checked as such
+        allowed("http://[::ffff:8.8.8.8]/");
+        assertEquals("8.8.8.8", HttpUrl.get("http://[::ffff:8.8.8.8]/").host());
+        rejected("http://[::127.0.0.1]/");                 // IPv4-compatible
         rejected("http://[fe80::1]/");
+        rejected("http://[fc00::1]/");
+        rejected("http://[fd12:3456::1]/");
+        rejected("http://[ff02::1]/");
+        rejected("http://[64:ff9b::a00:1]/");              // NAT64 of 10.0.0.1
         rejected("http://[2001:db8::1]/");
-        rejected("http://[2606:4700::1111]/");
+        rejected("http://[2001::1]/");                     // Teredo
+        rejected("http://[2002:a00:1::1]/");               // 6to4 of 10.0.0.1
+        rejected("http://[3fff::1]/");
+        rejected("http://[2606:4700:4700::1111]:8080/");   // port still checked
     }
 
     @Test
