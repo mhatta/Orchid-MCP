@@ -26,19 +26,35 @@ public class TorService {
     /** Where Tor is in starting up. */
     public record Status(boolean started, boolean ready, int percent, String message) {}
 
+    /** Thrown by {@link #start()} once the service has been stopped. */
+    public static final class StoppedException extends IllegalStateException {
+        StoppedException() {
+            super("Orchid-MCP is shutting down");
+        }
+    }
+
     private final Config config;
     private final SecureRandom random = new SecureRandom();
     private TorClient client;           // guarded by this
     private String isolationKey;        // guarded by this
     private OkHttpClient http;          // guarded by this
+    private boolean stopped;            // guarded by this
 
     public TorService(Config config) {
         this.config = config;
         this.isolationKey = newKey();
     }
 
-    /** Starts Tor if it has not started (it then bootstraps in the background). */
+    /**
+     * Starts Tor if it has not started (it then bootstraps in the background).
+     *
+     * @throws StoppedException after {@link #stop()}: a request that was
+     *         still running at shutdown does not start a new Tor client
+     */
     public synchronized TorClient start() {
+        if (stopped) {
+            throw new StoppedException();
+        }
         if (client == null) {
             final TorClient c = new TorClient();
             final TorConfig tc = c.getConfig();
@@ -142,16 +158,34 @@ public class TorService {
         return c == null ? 0 : c.newIdentity();
     }
 
-    public synchronized void stop() {
-        if (http != null) {
-            http.connectionPool().evictAll();
-            http.dispatcher().executorService().shutdown();
+    /**
+     * Stops Tor for good and waits up to 10 seconds for Orchid's threads to
+     * end ({@link TorClient#close()}).  Later calls of {@link #start()},
+     * and so of {@link #http()} and {@link #awaitReady(long)}, throw
+     * {@link StoppedException}.
+     */
+    public void stop() {
+        final OkHttpClient h;
+        final TorClient c;
+        synchronized (this) {
+            stopped = true;
+            h = http;
+            c = client;
             http = null;
-        }
-        if (client != null) {
-            client.stop();
             client = null;
         }
+        if (h != null) {
+            h.connectionPool().evictAll();
+            h.dispatcher().executorService().shutdown();
+        }
+        if (c != null) {
+            // Not under the lock: status() answers while this waits
+            c.close();
+        }
+    }
+
+    public synchronized boolean isStopped() {
+        return stopped;
     }
 
     public static String orchidVersion() {

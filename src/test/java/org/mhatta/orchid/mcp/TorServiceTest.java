@@ -3,6 +3,8 @@ package org.mhatta.orchid.mcp;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.net.InetAddress;
 import java.net.Proxy;
@@ -45,5 +47,19 @@ public class TorServiceTest {
         assertFalse(s.isStarted());
         assertEquals(0, s.newIdentity());
         assertFalse(s.isStarted());
+    }
+
+    @Test
+    public void aStoppedServiceDoesNotStartTorAgain() {
+        final TorService s = new TorService(Config.defaults());
+        s.stop();
+        assertTrue(s.isStopped());
+        try {
+            s.http();
+            fail("started Tor after stop()");
+        } catch (TorService.StoppedException e) {
+            assertFalse(s.isStarted());
+        }
+        assertFalse(s.status().started());
     }
 }

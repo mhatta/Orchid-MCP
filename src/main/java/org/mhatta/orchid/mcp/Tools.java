@@ -283,6 +283,9 @@ public final class Tools {
         if (t instanceof InterruptedException) {
             return error("Interrupted");
         }
+        if (t instanceof TorService.StoppedException) {
+            return error(t.getMessage());
+        }
         // Unexpected: say what kind, not where (no stack trace to the client)
         System.err.println("orchid-mcp: unexpected error: " + t);
         return error("Internal error (" + t.getClass().getSimpleName() + ")");

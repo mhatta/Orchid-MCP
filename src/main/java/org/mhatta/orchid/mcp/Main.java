@@ -124,6 +124,8 @@ public final class Main {
         } catch (RuntimeException e) {
             // closing anyway
         }
+        // Interrupt the requests first; a request that goes on regardless
+        // cannot start Tor again (TorService.StoppedException)
         pool.shutdownNow();
         tor.stop();
     }
