@@ -32,7 +32,8 @@ downloaded at all.
 
 ## Building
 
-Orchid-MCP needs Java 17 or later and Orchid 3.1.1 or later.
+Orchid-MCP needs Java 17 or later and Orchid 3.2.0 or later (from Maven
+Central).
 
 ```sh
 ./gradlew installDist
@@ -40,9 +41,8 @@ Orchid-MCP needs Java 17 or later and Orchid 3.1.1 or later.
 
 This makes `build/install/orchid-mcp/bin/orchid-mcp` (and `orchid-mcp.bat`).
 
-Until Orchid 3.1.1 is on Maven Central, either install it to the local
-Maven repository from an Orchid checkout (`./gradlew publishToMavenLocal`
-there), or build against the checkout directly:
+To try changes to Orchid that are not released yet, build against an
+Orchid checkout:
 
 ```sh
 ./gradlew installDist -PorchidDir=../Orchid

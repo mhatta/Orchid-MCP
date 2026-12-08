@@ -4,8 +4,8 @@ rootProject.name = 'orchid-mcp'
 //
 //   ./gradlew build -PorchidDir=../Orchid
 //
-// CI uses this to build with an Orchid release that is not on Maven Central
-// yet (see .github/workflows/ci.yml).
+// for changes to Orchid that are not released yet.  CI builds against the
+// release on Maven Central.
 def orchidDir = providers.gradleProperty('orchidDir').getOrNull()
 if (orchidDir != null) {
     includeBuild(orchidDir) {

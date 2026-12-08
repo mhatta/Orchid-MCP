@@ -19,9 +19,11 @@ java {
 }
 
 repositories {
-    // Orchid releases not yet on Maven Central: in the Orchid checkout run
+    // An Orchid build not on Maven Central (a snapshot of master): in the
+    // Orchid checkout run
     //   ./gradlew publishToMavenLocal
-    // and they are taken from ~/.m2.  Nothing else is looked up there.
+    // and it is taken from ~/.m2.  Nothing else is looked up there.  Or
+    // build against the checkout: -PorchidDir (settings.gradle).
     mavenLocal {
         content { includeGroup 'org.mhatta' }
     }
@@ -29,7 +31,7 @@ repositories {
 }
 
 ext {
-    orchidVersion = '3.1.1'
+    orchidVersion = '3.2.0'
     mcpVersion = '2.2.0'
     okhttpVersion = '5.4.0'
     jsoupVersion = '1.24.1'
