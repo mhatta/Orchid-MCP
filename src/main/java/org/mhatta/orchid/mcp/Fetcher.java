@@ -89,7 +89,9 @@ public final class Fetcher {
                     }
                     final HttpUrl next = current.resolve(location);
                     if (next == null) {
-                        throw new FetchException("The redirect goes to an invalid URL: " + Text.clip(location, 200));
+                        // The Location header is the site's text: not echoed
+                        throw new FetchException("The redirect (status " + response.code()
+                                + ") goes to something that is not a valid http or https URL");
                     }
                     if (current.isHttps() && !next.isHttps() && !TargetPolicy.isOnion(next)) {
                         throw new FetchException("Refused a redirect from https to plain http: " + next.redact());

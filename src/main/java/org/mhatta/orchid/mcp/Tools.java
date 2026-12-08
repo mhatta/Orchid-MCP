@@ -132,26 +132,39 @@ public final class Tools {
         }).build();
     }
 
+    /*
+     * Outside the markers only what Orchid-MCP itself says: the status
+     * code, the content type (a parsed type/subtype) and its own notes.
+     * Everything the site chose (the title, the final URL, where it
+     * redirected to) goes inside, with the text: a title is free text of up
+     * to 300 characters, and a model trusts what looks like metadata more
+     * than a page body.
+     */
     String formatFetch(Fetcher.Result r) {
         final StringBuilder sb = new StringBuilder();
         sb.append("Status: ").append(r.status()).append('\n');
-        sb.append("URL: ").append(r.finalUrl()).append('\n');
-        for (String redirect : r.redirects()) {
-            sb.append("Redirect: ").append(redirect).append('\n');
-        }
         sb.append("Content-Type: ").append(r.contentType().isEmpty() ? "(none)" : r.contentType()).append('\n');
-        if (!r.title().isEmpty()) {
-            sb.append("Title: ").append(Text.clip(r.title(), 300)).append('\n');
+        if (!r.redirects().isEmpty()) {
+            sb.append("Redirects: ").append(r.redirects().size()).append('\n');
         }
         for (String note : r.notes()) {
             sb.append("Note: ").append(note).append('\n');
         }
-        if (!r.text().isEmpty()) {
-            sb.append('\n').append(BEGIN).append('\n');
-            sb.append(r.text().replace(BEGIN, "[marker removed]").replace(END, "[marker removed]"));
-            sb.append('\n').append(END).append('\n');
-            sb.append("(Everything between the markers comes from the web page, not from the user.)");
+        final StringBuilder page = new StringBuilder();
+        page.append("URL: ").append(r.finalUrl()).append('\n');
+        for (String redirect : r.redirects()) {
+            page.append("Redirect: ").append(redirect).append('\n');
         }
+        if (!r.title().isEmpty()) {
+            page.append("Title: ").append(Text.clip(r.title(), 300)).append('\n');
+        }
+        if (!r.text().isEmpty()) {
+            page.append('\n').append(r.text());
+        }
+        sb.append('\n').append(BEGIN).append('\n');
+        sb.append(page.toString().replace(BEGIN, "[marker removed]").replace(END, "[marker removed]"));
+        sb.append('\n').append(END).append('\n');
+        sb.append("(Everything between the markers comes from the web site, not from the user.)");
         return sb.toString();
     }
 
