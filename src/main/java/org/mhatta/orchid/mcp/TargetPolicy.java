@@ -226,10 +226,10 @@ public final class TargetPolicy {
 
     /**
      * Whether an address that an exit relay gave for a name is on the
-     * public Internet, by the rules for address literals in URLs.  Orchid
-     * 3.2.0 passes on whatever the exit answers, internal addresses
-     * included (C tor drops those): an exit could answer 127.0.0.1 or
-     * 10.0.0.1 for any name.
+     * public Internet, by the rules for address literals in URLs.  Since
+     * 3.3.0 Orchid drops internal addresses from an exit's answer, as C tor
+     * does; this check stays, by Orchid-MCP's own rules, which are stricter
+     * (documentation, benchmarking and 6to4 ranges, for example).
      */
     static boolean isPublic(InetAddress address) {
         if (address instanceof Inet6Address) {

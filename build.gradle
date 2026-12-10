@@ -10,7 +10,7 @@ plugins {
 // it is a dependency here, not a part of this project.
 
 group = 'org.mhatta'
-version = '0.2.0'
+version = '0.2.1'
 
 java {
     toolchain {
@@ -31,7 +31,7 @@ repositories {
 }
 
 ext {
-    orchidVersion = '3.2.0'
+    orchidVersion = '3.3.0'
     mcpVersion = '2.2.0'
     okhttpVersion = '5.4.0'
     jsoupVersion = '1.24.1'

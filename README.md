@@ -13,7 +13,7 @@ process: there is no Tor daemon to install and no local SOCKS port.
 Orchid-MCP speaks MCP over stdio (protocol 2025-11-25) and is meant to be
 started by an MCP client such as Claude Desktop or Claude Code.
 
-**Status:** 0.2.0.  Read-only tools only (GET requests and name lookups).
+**Status:** 0.2.1.  Read-only tools only (GET requests and name lookups).
 See `CHANGELOG.md`.
 
 ## Tools
@@ -35,7 +35,7 @@ downloaded at all.
 
 ## Building
 
-Orchid-MCP needs Java 17 or later and Orchid 3.2.0 or later (from Maven
+Orchid-MCP needs Java 17 or later and Orchid 3.3.0 or later (from Maven
 Central).
 
 ```sh
@@ -107,6 +107,7 @@ from a torrc-like file, never from a tool's arguments.
 ```
 # Bridges, where the Tor network is blocked
 UseBridges 1
+Bridge obfs4 192.0.2.2:443 <fingerprint> cert=<cert> iat-mode=0
 Bridge webtunnel 192.0.2.1:443 <fingerprint> url=https://example.com/path ver=0.0.1
 
 # Exits in these countries only (a smaller set of exits: easier to watch)
@@ -117,6 +118,16 @@ StrictNodes 1
 # <address>:descriptor:x25519:<key> in each *.auth_private file
 ClientOnionAuthDir /home/me/.config/orchid-mcp/onion-auth
 ```
+
+Bridges are plain, obfs4 (Orchid 3.3.0 and later, built in, in pure Java)
+or WebTunnel, as [bridges.torproject.org](https://bridges.torproject.org/)
+gives them.  A WebTunnel bridge's server name (in `url=`) is looked up with
+the system's resolver, in the clear on most networks, so the network sees
+which site the bridge hides behind (not the path, the bridge's secret); an
+obfs4 bridge is reached by its address, with no name to look up.  Where the
+local network must not see a name, use obfs4.  A bridge line that Orchid
+cannot use (another transport, such as snowflake or meek, or an obfs4 line
+without `cert=`) stops the server at start-up, with the line's number.
 
 The options are Orchid's (`TorConfigProperties`), named as in Tor.  An
 unknown option or a bad value stops the server at start-up, with the line
@@ -140,6 +151,8 @@ is built on these assumptions:
   (`https.proxyHost`, the system proxy selector) cannot send a request
   around Tor.
 - Host names are never resolved locally.  The exit relay resolves them.
+  (The one name that is: a WebTunnel bridge's server, before Tor is
+  reached; see "Tor settings".)
 - Requests to different sites use different circuits, as in Tor Browser:
   the isolation key is a key of the process and the site (the registrable
   domain, such as `example.co.uk` for `www.example.co.uk`; an onion

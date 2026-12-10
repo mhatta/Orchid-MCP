@@ -25,6 +25,8 @@ public class TorrcFileTest {
     private static final String ONION = "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad";
     /* 32 bytes, base32 without padding */
     private static final String KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    /* An obfs4 cert: 52 bytes (node ID and public key), base64 without padding; random */
+    private static final String OBFS4_CERT = "qCasqVqge59JbvDLOscBg4qFCUiu+yD5ULaEBfA0XRfsxlYtkkeE9nlJcYV5f0tL3cj0Zw";
 
     private File file(String text) throws Exception {
         final File f = tmp.newFile();
@@ -69,6 +71,35 @@ public class TorrcFileTest {
         final String e = error(file("UseBridges 1\nBridge not a bridge line secret-value\n"));
         assertTrue(e, e.contains("line 2"));
         assertFalse("the value is not repeated", e.contains("secret-value"));
+    }
+
+    @Test
+    public void obfs4BridgesAreAccepted() throws Exception {
+        // Orchid 3.3.0 and later: obfs4 is built in
+        final String fp = "4A2F8C1E9B7D3A5F6E0C2B4D8A1F3E5C7B9D0A2E";
+        final TorrcFile t = TorrcFile.read(file("UseBridges 1\n"
+                + "Bridge obfs4 192.0.2.2:443 " + fp + " cert=" + OBFS4_CERT + " iat-mode=0\n"));
+        try (TorClient client = new TorClient()) {
+            final TorConfig c = client.getConfig();
+            assertTrue(t.applyTo(c).isEmpty());
+            assertTrue(c.getUseBridges());
+            assertEquals(1, c.getBridges().size());
+        }
+    }
+
+    @Test
+    public void bridgesThatOrchidCannotUseStopTheServer() throws Exception {
+        final String fp = "4A2F8C1E9B7D3A5F6E0C2B4D8A1F3E5C7B9D0A2E";
+        // cert= is required, as in the reference client; the line is not repeated
+        String e = error(file("UseBridges 1\nBridge obfs4 192.0.2.2:443 " + fp + " iat-mode=0\n"));
+        assertTrue(e, e.contains("line 2: this bridge cannot be used"));
+        assertFalse(e, e.contains(fp));
+        assertFalse(e, e.contains("192.0.2.2"));
+        // a transport that is not built into Orchid
+        e = error(file("UseBridges 1\nBridge snowflake 192.0.2.3:80 " + fp + " url=https://secret.example/\n"));
+        assertTrue(e, e.contains("line 2: this bridge cannot be used"));
+        assertTrue(e, e.contains("snowflake"));
+        assertFalse(e, e.contains("secret.example"));
     }
 
     @Test

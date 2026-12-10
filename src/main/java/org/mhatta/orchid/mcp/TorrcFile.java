@@ -17,6 +17,8 @@ import java.util.regex.Pattern;
 
 import com.subgraph.orchid.TorClient;
 import com.subgraph.orchid.TorConfig;
+import com.subgraph.orchid.circuits.guards.Bridges;
+import com.subgraph.orchid.config.TorConfigBridgeLine;
 import com.subgraph.orchid.config.TorConfigProperties;
 
 /**
@@ -106,8 +108,12 @@ public final class TorrcFile {
         }
         warnIfReadableByOthers(file.toPath());
         final TorrcFile t = new TorrcFile(options, onionAuth);
-        // Applied once to a client that is never started, to find bad options now
-        final List<String> problems = t.applyTo(new TorClient().getConfig());
+        // Applied once to a client that is never started, to find bad options
+        // now; closing it releases what it holds (Orchid 3.3.0)
+        final List<String> problems;
+        try (TorClient probe = new TorClient()) {
+            problems = t.applyTo(probe.getConfig());
+        }
         if (!problems.isEmpty()) {
             throw new Config.ConfigException("--config " + file.getName() + ": " + String.join("; ", problems));
         }
@@ -147,12 +153,27 @@ public final class TorrcFile {
     List<String> applyTo(TorConfig config) {
         final List<String> problems = new ArrayList<>();
         for (Line l : options) {
+            final int bridgesBefore = config.getBridges().size();
             try {
                 for (String p : TorConfigProperties.applyTorrc(config, new StringReader(l.text()))) {
                     problems.add("line " + l.number() + ": " + p.replaceFirst("^line 1: ", ""));
                 }
             } catch (IOException e) {
                 problems.add("line " + l.number() + ": unreadable");
+            }
+            /*
+             * Orchid takes a bridge line that it cannot use (a transport
+             * that is not built in, such as snowflake; an obfs4 line without
+             * cert=) and leaves it out only when Tor starts, with a warning.
+             * Here it stops the server, as other bad values do.  Orchid's
+             * reason does not repeat the line's arguments.
+             */
+            final List<TorConfigBridgeLine> bridges = config.getBridges();
+            for (int i = bridgesBefore; i < bridges.size(); i++) {
+                final String reason = Bridges.unusableReason(config, bridges.get(i));
+                if (reason != null) {
+                    problems.add("line " + l.number() + ": this bridge cannot be used: " + reason);
+                }
             }
         }
         for (String[] a : onionAuth) {
