@@ -274,21 +274,29 @@ public final class Tools {
     }
 
     /*
-     * The circuits of streams (to exits and onion services) that are built
-     * or being built.  Orchid's own directory circuits and the circuits it
-     * builds in advance are left out.  Of the path, only the last hop of
-     * an exit circuit: the entry guard identifies this client for months,
-     * and the middle relay says nothing an agent needs.
+     * The circuits that carry this server's requests: exit circuits claimed
+     * by an isolation key (every request of Orchid-MCP has one), and onion
+     * service circuits (built only for a request).  Orchid's own directory
+     * circuits are left out, and so are the exit circuits it builds in
+     * advance and that no request has claimed yet, which are only counted
+     * (C11).  Of the path, only the last hop of an exit circuit: the entry
+     * guard identifies this client for months, and the middle relay says
+     * nothing an agent needs.
      */
     static String formatCircuits(List<CircuitInfo> circuits) {
         final StringBuilder sb = new StringBuilder();
         int n = 0;
+        int unclaimed = 0;
         for (CircuitInfo c : circuits) {
             final boolean exit = c.getPurpose() == CircuitInfo.Purpose.EXIT;
             if (!exit && c.getPurpose() != CircuitInfo.Purpose.ONION_SERVICE) {
                 continue;
             }
             if (c.getState() != CircuitInfo.State.OPEN && c.getState() != CircuitInfo.State.BUILDING) {
+                continue;
+            }
+            if (exit && !c.isIsolated()) {
+                unclaimed++;
                 continue;
             }
             n++;
@@ -322,8 +330,13 @@ public final class Tools {
                         .append(s.getBytesReceived()).append(" bytes received\n");
             }
         }
-        return n == 0 ? "No circuits carry requests now (Orchid builds them when a request needs one)."
+        String out = n == 0 ? "No circuits carry requests now (Orchid builds them when a request needs one)."
                 : sb.toString().stripTrailing();
+        if (unclaimed > 0) {
+            out += "\n" + unclaimed + (unclaimed == 1 ? " exit circuit" : " exit circuits")
+                    + " built in advance (or being built) that no request has used yet: not listed.";
+        }
+        return out;
     }
 
     /* tor_check_exit */

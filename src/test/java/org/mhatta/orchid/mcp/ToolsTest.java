@@ -200,6 +200,38 @@ public class ToolsTest {
     }
 
     @Test
+    public void circuitsBuiltInAdvanceAreOnlyCounted() throws Exception {
+        final RelayInfo guard = new RelayInfo("AAAA", "MyGuard", "de");
+        final RelayInfo middle = new RelayInfo("BBBB", "Middle", "fr");
+        final RelayInfo used = new RelayInfo("CCCC", "UsedExit", "nl");
+        final RelayInfo spare = new RelayInfo("DDDD", "SpareExit", "se");
+        final List<CircuitInfo> list = List.of(
+                // claimed by a request's isolation key: listed
+                new CircuitInfo(CircuitInfo.Purpose.EXIT,
+                        CircuitInfo.State.OPEN, List.of(guard, middle, used), 0, true, 30),
+                // built in advance, no request yet (C11): counted, not listed
+                new CircuitInfo(CircuitInfo.Purpose.EXIT,
+                        CircuitInfo.State.OPEN, List.of(guard, middle, spare), 0, false, 0),
+                new CircuitInfo(CircuitInfo.Purpose.EXIT,
+                        CircuitInfo.State.BUILDING, List.of(guard), 0, false, 0),
+                // onion service circuits are built only for requests: listed
+                new CircuitInfo(CircuitInfo.Purpose.ONION_SERVICE,
+                        CircuitInfo.State.OPEN, List.of(guard, middle), 0, false, 5));
+        final String out = Tools.formatCircuits(list);
+        assertTrue(out, out.contains("Exit: UsedExit (NL)"));
+        assertFalse(out, out.contains("SpareExit"));
+        assertTrue(out, out.contains("Circuit 2: onion service"));
+        assertFalse(out, out.contains("Circuit 3"));
+        assertTrue(out, out.endsWith("2 exit circuits built in advance (or being built) that no request has used yet: not listed."));
+
+        final String none = Tools.formatCircuits(List.of(new CircuitInfo(CircuitInfo.Purpose.EXIT,
+                CircuitInfo.State.OPEN, List.of(guard, middle, spare), 0, false, 0)));
+        assertTrue(none, none.startsWith("No circuits carry requests now"));
+        assertTrue(none, none.contains("1 exit circuit built in advance"));
+        assertFalse(none, none.contains("SpareExit"));
+    }
+
+    @Test
     public void internalAddressesInAnAnswerAreLeftOut() throws Exception {
         final String out = Tools.formatResolve("www.example.com", List.of(
                 InetAddress.getByName("93.184.215.14"), InetAddress.getByName("127.0.0.1"),
