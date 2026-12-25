@@ -40,6 +40,7 @@ import com.sun.net.httpserver.HttpServer;
  * <ul>
  * <li>tor_fetch reads the page through an exit of the test network, and
  *     through the onion service;</li>
+ * <li>tor_onion_info reads the onion service's descriptor;</li>
  * <li>tor_circuits lists the circuits;</li>
  * <li>every line on the server's standard output is JSON-RPC;</li>
  * <li>the server's JVM never asked its resolver for the onion address or
@@ -117,6 +118,11 @@ public final class ChutneyCheck {
             if (onion != null) {
                 final String viaOnion = fetchUntil("http://" + onion + ":" + ONION_PORT + "/", nonce);
                 check("tor_fetch of the onion service", viaOnion != null && inside(viaOnion, nonce));
+                final String info = text(call("tools/call", "{\"name\":\"tor_onion_info\",\"arguments\":"
+                        + "{\"address\":" + json.writeValueAsString(onion) + "}}", 150));
+                log("tor_onion_info:\n" + info);
+                check("tor_onion_info reads the descriptor", info.contains("Descriptor: found")
+                        && info.contains("Introduction points: "));
             } else {
                 log("no onion service in the network");
             }
