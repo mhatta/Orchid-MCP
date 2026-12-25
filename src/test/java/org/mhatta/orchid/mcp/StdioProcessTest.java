@@ -97,7 +97,7 @@ public class StdioProcessTest {
         for (JsonNode m : messages) {
             byId.put(m.path("id").asInt(), m.path("result"));
         }
-        assertEquals(6, byId.get(2).path("tools").size());
+        assertEquals(7, byId.get(2).path("tools").size());
         final String status = byId.get(3).path("content").get(0).path("text").asText();
         assertTrue(status, status.contains("Tor: not started"));
         assertTrue(byId.get(4).path("content").get(0).path("text").asText().contains("not started"));

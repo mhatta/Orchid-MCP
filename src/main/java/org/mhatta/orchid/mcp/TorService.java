@@ -176,6 +176,20 @@ public class TorService {
         return c.resolve(host, key, Math.max(1, timeoutMillis));
     }
 
+    /**
+     * What an onion service's descriptor says (Orchid 3.5.0 and later),
+     * read from the directories that hold it; nothing is sent to the
+     * service.  The caller checks the address first.
+     */
+    public com.subgraph.orchid.OnionServiceInfo onionServiceInfo(String onion, long timeoutMillis)
+            throws InterruptedException, TimeoutException, OpenFailedException {
+        final TorClient c;
+        synchronized (this) {
+            c = start();
+        }
+        return c.getOnionServiceInfo(onion, Math.max(1, timeoutMillis));
+    }
+
     /** Orchid's circuits now, or null if Tor has not started (this does not start it). */
     public List<CircuitInfo> circuits() {
         final TorClient c;

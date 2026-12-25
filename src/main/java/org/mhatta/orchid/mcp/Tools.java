@@ -66,7 +66,7 @@ public final class Tools {
     }
 
     public List<SyncToolSpecification> specifications() {
-        return List.of(status(), fetch(), resolve(), circuits(), checkExit(), newIdentity());
+        return List.of(status(), fetch(), resolve(), onionInfo(), circuits(), checkExit(), newIdentity());
     }
 
     /* tor_status */
@@ -281,6 +281,87 @@ public final class Tools {
         }
         sb.append("Note: the answer of one exit relay's resolver, which can lie; tor_fetch has the exit "
                 + "look the name up again.");
+        return sb.toString();
+    }
+
+    /* tor_onion_info */
+
+    private SyncToolSpecification onionInfo() {
+        final String props = "{"
+                + "\"address\":{\"type\":\"string\",\"description\":\"A version 3 onion address, such as "
+                + "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion, or a URL on it.\"}"
+                + "}";
+        final Tool tool = Tool.builder("tor_onion_info", schema(props, List.of("address")))
+                .title("Check an onion service's descriptor")
+                .description("Reads what an onion service publishes about itself (its descriptor) from the Tor "
+                        + "directories, without connecting to the service: whether the service is online at all, "
+                        + "whether it is only for clients with a key, whether it is a single onion service (one "
+                        + "that gives up its own anonymity for speed), how many introduction points it lists, and "
+                        + "whether it asks for proof of work, as it does under attack. If the service cannot be "
+                        + "found, says at which stage.")
+                .annotations(ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
+                        .idempotentHint(true).openWorldHint(true).build())
+                .build();
+        return SyncToolSpecification.builder().tool(tool).callHandler((exchange, request) -> {
+            final Map<String, Object> args = request.arguments() == null ? Map.of() : request.arguments();
+            final Object arg = args.get("address");
+            if (!(arg instanceof String)) {
+                return error("The argument address (a string) is missing");
+            }
+            final String onion;
+            try {
+                onion = onionAddress((String) arg);
+            } catch (TargetPolicy.RejectedException e) {
+                return error("Not looked up: " + e.getMessage());
+            }
+            return networkCall(config.timeoutSeconds(), deadline -> ok(formatOnionInfo(onion,
+                    tor.onionServiceInfo(onion, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())))));
+        }).build();
+    }
+
+    /*
+     * The service's address (<56 characters>.onion) of an onion address or
+     * a URL on one, checked by the rules for hosts in URLs; subdomains are
+     * dropped, as the descriptor is the service's.
+     */
+    static String onionAddress(String arg) throws TargetPolicy.RejectedException {
+        final String trimmed = arg.trim().toLowerCase(java.util.Locale.ROOT);
+        final String host;
+        if (trimmed.contains("://")) {
+            host = TargetPolicy.parse(trimmed).host();
+        } else {
+            final HttpUrl u = HttpUrl.parse("http://" + trimmed + "/");
+            if (u == null || !u.host().equals(trimmed)) {
+                throw new TargetPolicy.RejectedException("Not an onion address: " + Text.clip(Text.sanitize(trimmed), 100));
+            }
+            host = trimmed;
+        }
+        if (!host.endsWith(".onion")) {
+            throw new TargetPolicy.RejectedException("Not an onion address: " + Text.clip(Text.sanitize(host), 100));
+        }
+        TargetPolicy.checkHost(host);
+        final String[] labels = host.split("\\.");
+        return labels[labels.length - 2] + ".onion";
+    }
+
+    /* Numbers and flags that Orchid parsed from the descriptor: nothing the service wrote as text */
+    static String formatOnionInfo(String onion, com.subgraph.orchid.OnionServiceInfo i) {
+        final StringBuilder sb = new StringBuilder();
+        sb.append("Onion service: ").append(onion).append('\n');
+        sb.append("Descriptor: found, valid for ").append(i.getLifetimeMinutes()).append(" minutes (revision ")
+                .append(i.getRevisionCounter()).append(")\n");
+        sb.append("Client authorization: ").append(i.isClientAuthUsed()
+                ? "yes (read with the key in ClientOnionAuthDir)" : "no").append('\n');
+        sb.append("Single onion service: ").append(i.isSingleOnionService()
+                ? "yes: the service gives up its own anonymity (its location is not hidden)" : "no").append('\n');
+        sb.append("Introduction points: ").append(i.getIntroductionPointCount()).append('\n');
+        if (i.isIntroAuthRequired()) {
+            sb.append("Introduction authentication: required (Orchid cannot do it: the service cannot be reached)\n");
+        }
+        sb.append("Proof of work: ").append(i.hasProofOfWork()
+                ? "asked for (suggested effort " + i.getPowSuggestedEffort() + "; the service is defending itself)"
+                : "not asked for").append('\n');
+        sb.append("Congestion control: ").append(i.supportsCongestionControl() ? "yes" : "no");
         return sb.toString();
     }
 

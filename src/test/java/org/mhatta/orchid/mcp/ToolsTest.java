@@ -139,8 +139,8 @@ public class ToolsTest {
 
     @Test
     public void theToolsOffered() throws Exception {
-        assertEquals(List.of("tor_status", "tor_fetch", "tor_resolve", "tor_circuits", "tor_check_exit",
-                "tor_new_identity"),
+        assertEquals(List.of("tor_status", "tor_fetch", "tor_resolve", "tor_onion_info", "tor_circuits",
+                "tor_check_exit", "tor_new_identity"),
                 tools().specifications().stream().map(s -> s.tool().name()).toList());
     }
 
@@ -275,5 +275,30 @@ public class ToolsTest {
         assertTrue(Tools.clock(1800L).contains("30 minutes ahead"));
         final String far = Tools.clock(-7200L);
         assertTrue(far, far.contains("2 hours behind") && far.contains("set the clock"));
+    }
+
+    @Test
+    public void onionInfoTakesAnOnionAddressOnly() throws Exception {
+        final String ddg = "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion";
+        assertEquals(ddg, Tools.onionAddress(ddg));
+        assertEquals(ddg, Tools.onionAddress("https://www." + ddg + "/path?q=1"));
+        assertEquals(ddg, Tools.onionAddress(" " + ddg.toUpperCase() + " "));
+        final Config c = Config.defaults();
+        final Tools t = new Tools(c, new NoTor(c), pool);
+        for (String bad : new String[] { "example.com", "https://example.com/", "expyuzz4wqqyqhjn.onion",
+                "abc.onion", "http://localhost/", "a b.onion", "ftp://" + ddg + "/" }) {
+            assertTrue(bad, call(t, "tor_onion_info", Map.of("address", bad)).isError());
+        }
+        assertTrue(call(t, "tor_onion_info", Map.of()).isError());
+    }
+
+    @Test
+    public void onionInfoIsToldPlainly() {
+        final String out = Tools.formatOnionInfo("x.onion",
+                new com.subgraph.orchid.OnionServiceInfo(true, false, false, 3, true, 31, true, 1200, 42, 180));
+        assertTrue(out, out.contains("Single onion service: yes"));
+        assertTrue(out, out.contains("Introduction points: 3"));
+        assertTrue(out, out.contains("suggested effort 1200"));
+        assertTrue(out, out.contains("Client authorization: no"));
     }
 }

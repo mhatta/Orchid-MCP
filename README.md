@@ -20,9 +20,10 @@ See `CHANGELOG.md`.
 
 | Tool | What it does | Network |
 | --- | --- | --- |
-| `tor_status` | Whether Tor is running and how far it is in connecting | none; does not start Tor |
+| `tor_status` | Whether Tor is running, how far it is in connecting, and whether the clock is right | none; does not start Tor |
 | `tor_fetch` | GET a URL (http, https or a v3 `.onion`) and return its text | through Tor |
-| `tor_resolve` | Have an exit relay look up a host name's IPv4 and IPv6 addresses | through Tor |
+| `tor_resolve` | Have an exit relay look up a host name's IPv4 and IPv6 addresses, and name that exit | through Tor |
+| `tor_onion_info` | What an onion service's descriptor says: online, client authorization, single onion service, introduction points, proof of work | Tor directories only; nothing is sent to the service |
 | `tor_circuits` | The circuits that carry this server's requests: exit nickname and country, streams | none; does not start Tor |
 | `tor_check_exit` | Ask check.torproject.org whether requests come through Tor, and from which exit | through Tor |
 | `tor_new_identity` | New circuits for later requests (at most once every 10 seconds) | Orchid builds new circuits |

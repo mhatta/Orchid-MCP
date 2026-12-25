@@ -37,7 +37,7 @@ public final class TargetPolicy {
     public static final class RejectedException extends Exception {
         private final String reason;
 
-        RejectedException(String message) {
+        public RejectedException(String message) {
             super(message);
             this.reason = message;
         }
