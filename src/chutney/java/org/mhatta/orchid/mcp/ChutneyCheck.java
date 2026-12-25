@@ -159,8 +159,8 @@ public final class ChutneyCheck {
 
     /* The page is between the markers, as the agent gets it */
     private static boolean inside(String text, String nonce) {
-        final int b = text.indexOf(Tools.BEGIN);
-        final int e = text.indexOf(Tools.END);
+        final int b = text.indexOf(Tools.BEGIN_PREFIX);
+        final int e = text.indexOf(Tools.END_PREFIX);
         final int n = text.indexOf(nonce);
         return b >= 0 && b < n && n < e;
     }

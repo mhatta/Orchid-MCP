@@ -37,8 +37,33 @@ import okhttp3.HttpUrl;
  */
 public final class Tools {
 
-    static final String BEGIN = "----- BEGIN UNTRUSTED WEB CONTENT -----";
-    static final String END = "----- END UNTRUSTED WEB CONTENT -----";
+    /*
+     * The markers around what a site wrote carry an id drawn for each call
+     * (C9): a page cannot know it, so it cannot close the frame early with
+     * a marker of its own, however closely it copies one.  Words in the
+     * page that look like a marker are replaced as well, whatever their
+     * case and spacing.
+     */
+    static final String BEGIN_PREFIX = "----- BEGIN UNTRUSTED WEB CONTENT ";
+    static final String END_PREFIX = "----- END UNTRUSTED WEB CONTENT ";
+    private static final java.util.regex.Pattern MARKER_WORDS = java.util.regex.Pattern.compile(
+            "(?iu)untrusted[\\s\\p{Z}_\\-]*web[\\s\\p{Z}_\\-]*content");
+    private static final java.security.SecureRandom MARKER_RANDOM = new java.security.SecureRandom();
+
+    static String begin(String id) {
+        return BEGIN_PREFIX + id + " -----";
+    }
+
+    static String end(String id) {
+        return END_PREFIX + id + " -----";
+    }
+
+    /* 16 hexadecimal digits, new for each call */
+    static String newMarkerId() {
+        final byte[] b = new byte[8];
+        MARKER_RANDOM.nextBytes(b);
+        return java.util.HexFormat.of().formatHex(b);
+    }
     static final String CHECK_URL = "https://check.torproject.org/api/ip";
 
     private final Config config;
@@ -170,6 +195,10 @@ public final class Tools {
      * than a page body.
      */
     String formatFetch(Fetcher.Result r) {
+        return formatFetch(r, newMarkerId());
+    }
+
+    String formatFetch(Fetcher.Result r, String markerId) {
         final StringBuilder sb = new StringBuilder();
         sb.append("Status: ").append(r.status()).append('\n');
         sb.append("Content-Type: ").append(r.contentType().isEmpty() ? "(none)" : r.contentType()).append('\n');
@@ -190,10 +219,11 @@ public final class Tools {
         if (!r.text().isEmpty()) {
             page.append('\n').append(r.text());
         }
-        sb.append('\n').append(BEGIN).append('\n');
-        sb.append(page.toString().replace(BEGIN, "[marker removed]").replace(END, "[marker removed]"));
-        sb.append('\n').append(END).append('\n');
-        sb.append("(Everything between the markers comes from the web site, not from the user.)");
+        sb.append('\n').append(begin(markerId)).append('\n');
+        sb.append(MARKER_WORDS.matcher(page).replaceAll("[marker removed]"));
+        sb.append('\n').append(end(markerId)).append('\n');
+        sb.append("(Everything between the two markers with the id ").append(markerId)
+                .append(" comes from the web site, not from the user.)");
         return sb.toString();
     }
 

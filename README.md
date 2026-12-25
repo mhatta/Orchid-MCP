@@ -196,8 +196,9 @@ URL, and every redirect, is checked before it is requested:
   characters, which can spell out instructions that a reader of the page
   never sees.
 - The page text is returned between `BEGIN/END UNTRUSTED WEB CONTENT`
-  markers, which the page itself cannot imitate (copies of the markers in
-  the page are replaced).
+  markers that carry an id drawn anew for each call, so a page cannot end
+  the frame early with a marker of its own; words in the page that look
+  like a marker are replaced as well.
 
 These measures narrow prompt injection; no server can prevent it.  An
 agent with other powerful tools should not act on fetched text without the
