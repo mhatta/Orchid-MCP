@@ -1,5 +1,86 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+Orchid 3.5.0, and the findings of the audit of 0.2.1 (C9, C10, C13 to C20).
+
+### Upgrading
+
+- Requires Orchid 3.5.0 or later.  The distribution now also carries
+  `orchid-pow` (LGPL 3.0), a jar of its own in `lib/`; see the README.
+- `tor_fetch` is no longer marked read-only (C16): a client that runs
+  read-only tools without asking now asks before a fetch.
+- `--config` lines that turn off entry guards or padding
+  (`UseEntryGuards 0`, `ConnectionPadding 0`, `CircuitPadding 0`) stop the
+  server (C10).
+- A JVM set to check certificates over the network (`ocsp.enable`,
+  `com.sun.net.ssl.checkRevocation`, `com.sun.security.enableCRLDP`,
+  `com.sun.security.enableAIAcaIssuers`) stops the server (C17).
+- A server that finds its data directory in use by another takes
+  `instances/2` to `instances/8` under it (C14).
+
+### Security
+
+- The untrusted-content markers carry an id drawn for each call, and words
+  in the page that look like a marker are replaced, whatever their case and
+  spacing (C9).
+- A content type that the site made up goes inside the markers; outside
+  them stands only a known type, or the top-level type and "(other)" (C13).
+- Each server running at the same time has a data directory of its own,
+  locked: several servers on one directory no longer replace each other's
+  entry guards (C14).
+- `~/.m2` is used only with `-PuseMavenLocal`, so a local build of Orchid
+  cannot go into a release in place of Maven Central's (C15);
+  `tools/update-verification-metadata.sh` records the SHA-256 of every
+  dependency.
+- `tor_fetch` is not marked read-only, its description warns against URLs
+  built from confidential information, and `--allow-hosts` limits every
+  tool and redirect to given hosts and their subdomains (C16).
+- Text hidden by an inline `font-size:0` or `opacity:0` is dropped; the
+  README says what is not (C18).
+
+### New
+
+- `tor_onion_info`: what an onion service's descriptor says (online,
+  client authorization, single onion service, introduction points, proof
+  of work), read from the directories without contacting the service.
+- Onion services that ask for proof of work can be reached (Orchid 3.5.0
+  with `orchid-pow`); `tor_status` says whether the solver is there.
+- A stream to an onion service that fails says at which stage: no
+  descriptor, a key needed (ClientOnionAuthDir), the introduction, the
+  rendezvous, no server on the port, or the server down.
+- `tor_resolve` names the exit relay that answered; names in Unicode are
+  looked up in their ASCII form (C20).
+- `tor_circuits` shows conflux sets.
+- `tor_status` says how far the local clock is from the relays', and asks
+  to set it when it is an hour or more off.
+- A refusal because too many sites have circuits at once (Orchid's limit
+  of 64 isolation groups) is told as such.
+
+### Fixed
+
+- A call past its deadline holds its slot until its work ends, so no more
+  than `--max-concurrent` requests run, and no call waits in the pool past
+  its own deadline (C19).
+
+### From Orchid 3.4.0 and 3.5.0
+
+- Conflux: the streams of exit circuits go over two linked circuits to one
+  exit, as in Tor.
+- Guards and directories can be reached over IPv6 (`ClientUseIPv6`,
+  `ClientPreferIPv6ORPort` in `--config`), and a relay's other address
+  family is tried when the first cannot be reached.
+- Proof of work for onion services, client side.
+- Many fixes to circuits, guards and streams that hang or fail; see
+  Orchid's release notes.
+
+### Known limitations
+
+- Requests do not look like Firefox's to a site that examines TLS and
+  HTTP/2 (C6; see the README).
+- Text hidden by a style sheet, off the screen or by its colour is kept
+  (C18).
+
 ## 0.2.1 (2026-12-10)
 
 Orchid 3.3.0.

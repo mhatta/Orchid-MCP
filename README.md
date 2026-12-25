@@ -13,7 +13,7 @@ process: there is no Tor daemon to install and no local SOCKS port.
 Orchid-MCP speaks MCP over stdio (protocol 2025-11-25) and is meant to be
 started by an MCP client such as Claude Desktop or Claude Code.
 
-**Status:** 0.2.1.  Read-only tools only (GET requests and name lookups).
+**Status:** 0.3.0.  GET requests, name lookups and onion service descriptors only: nothing is posted or submitted.
 See `CHANGELOG.md`.
 
 ## Tools
