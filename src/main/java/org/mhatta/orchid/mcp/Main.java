@@ -53,12 +53,20 @@ public final class Main {
         }
 
         final Config config;
+        final DataDirectoryLock lock;
         try {
-            config = Config.parse(args, System.getenv());
+            final Config parsed = Config.parse(args, System.getenv());
+            // Held until the process ends (C14)
+            lock = DataDirectoryLock.acquire(parsed.dataDirectory());
+            config = parsed.withDataDirectory(lock.directory());
         } catch (Config.ConfigException e) {
             System.err.println(e.getMessage());
             System.exit(e.getMessage().startsWith("Usage:") ? 0 : 2);
             return;
+        }
+        if (lock.instance() > 1) {
+            System.err.println(NAME + ": another Orchid-MCP server uses the data directory; this one uses "
+                    + lock.directory() + ", with entry guards of its own");
         }
 
         installOrchidLogging(config.logInfo());

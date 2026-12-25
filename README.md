@@ -96,6 +96,12 @@ a minute without one.  `--start eager` connects at once instead.
 | `--user-agent STRING` | Firefox ESR 153 on Windows | |
 | `--verbose` | warnings only | |
 
+Clients often start a server for each session or window.  The first takes
+the data directory; each other server that runs at the same time takes the
+first free of `instances/2` to `instances/8` under it, a data directory of
+its own with entry guards of its own, kept from one run to the next.  (Two
+processes writing one directory would keep replacing each other's guards.)
+
 Each environment variable is `ORCHID_MCP_` and the option name in capitals,
 with underscores: `ORCHID_MCP_ALLOW_PORTS=80,443,8080`.  The command line
 wins over the environment.

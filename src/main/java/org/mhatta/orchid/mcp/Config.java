@@ -71,6 +71,12 @@ public final class Config {
     }
 
     public File dataDirectory() { return dataDirectory; }
+
+    /** These settings with another data directory: the one {@link DataDirectoryLock} gave this process. */
+    public Config withDataDirectory(File dir) {
+        return new Config(dir, startMode, timeoutSeconds, maxResponseBytes, maxTextChars, maxConcurrent,
+                requestsPerMinute, allowedPorts, allowedHosts, userAgent, logInfo, torrc);
+    }
     public StartMode startMode() { return startMode; }
     public int timeoutSeconds() { return timeoutSeconds; }
     public int maxResponseBytes() { return maxResponseBytes; }
