@@ -19,13 +19,16 @@ java {
 }
 
 repositories {
-    // An Orchid build not on Maven Central (a snapshot of master): in the
-    // Orchid checkout run
-    //   ./gradlew publishToMavenLocal
-    // and it is taken from ~/.m2.  Nothing else is looked up there.  Or
-    // build against the checkout: -PorchidDir (settings.gradle).
-    mavenLocal {
-        content { includeGroup 'org.mhatta' }
+    // Orchid comes from Maven Central.  To build against an Orchid that is
+    // not released, build against its checkout (-PorchidDir, see
+    // settings.gradle), or publish it to ~/.m2 (./gradlew publishToMavenLocal
+    // in the checkout) and pass -PuseMavenLocal.  ~/.m2 is never looked at
+    // otherwise (C15): a build there of the same version would go into the
+    // distribution silently in place of the one on Maven Central.
+    if (providers.gradleProperty('useMavenLocal').isPresent()) {
+        mavenLocal {
+            content { includeGroup 'org.mhatta' }
+        }
     }
     mavenCentral()
 }
