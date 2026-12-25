@@ -35,7 +35,7 @@ downloaded at all.
 
 ## Building
 
-Orchid-MCP needs Java 17 or later and Orchid 3.3.0 or later (from Maven
+Orchid-MCP needs Java 17 or later and Orchid 3.5.0 or later (from Maven
 Central).
 
 ```sh
@@ -261,4 +261,9 @@ purpose at start-up is the control that the count works.
 ## License
 
 BSD 3-Clause; see `LICENSE`.  Orchid, the MCP Java SDK, OkHttp and jsoup are
-under their own licenses.
+under their own licenses.  The distribution also carries `orchid-pow`, the
+solver of the proof of work that onion services under attack ask for, which
+is under the LGPL 3.0 (as tevador's Equi-X, which it ports); it is a
+separate jar in `lib/`, used through Orchid's `PowSolver` interface, and
+can be replaced or removed (onion services that ask for proof of work then
+cannot be reached while they do).

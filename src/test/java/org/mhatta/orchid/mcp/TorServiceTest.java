@@ -43,6 +43,12 @@ public class TorServiceTest {
         assertEquals("this-name-does-not-exist.invalid", a.get(0).getHostName());
     }
 
+    /* orchid-pow is a runtime dependency: onion services that ask for proof of work can be reached */
+    @Test
+    public void aProofOfWorkSolverIsOnTheClassPath() {
+        assertTrue(TorService.powSolverName() != null);
+    }
+
     /* A Tor client that is never started: socket factories, no network */
     private static TorService unstarted() {
         final TorClient tor = new TorClient();

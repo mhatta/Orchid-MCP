@@ -31,7 +31,7 @@ repositories {
 }
 
 ext {
-    orchidVersion = '3.3.0'
+    orchidVersion = '3.5.0'
     mcpVersion = '2.2.0'
     okhttpVersion = '5.4.0'
     jsoupVersion = '1.24.1'
@@ -40,6 +40,10 @@ ext {
 
 dependencies {
     implementation "org.mhatta:orchid:${orchidVersion}"
+    // The proof of work of onion services under attack (Equi-X), apart
+    // from Orchid because it is under the LGPL 3.0: without it, such a
+    // service cannot be reached while it asks for proof of work.
+    runtimeOnly "org.mhatta:orchid-pow:${orchidVersion}"
 
     // The MCP SDK with Jackson 2 (the default "mcp" artifact brings Jackson 3)
     implementation "io.modelcontextprotocol.sdk:mcp-core:${mcpVersion}"

@@ -285,6 +285,20 @@ public class TorService {
         return stopped;
     }
 
+    /**
+     * The name of the solver of the proof of work that onion services
+     * under attack ask for (orchid-pow, found by Orchid on the class
+     * path), or null if there is none.
+     */
+    public static String powSolverName() {
+        try {
+            return java.util.ServiceLoader.load(com.subgraph.orchid.pow.PowSolver.class,
+                    TorService.class.getClassLoader()).findFirst().map(s -> s.getName()).orElse(null);
+        } catch (java.util.ServiceConfigurationError e) {
+            return null;
+        }
+    }
+
     public static String orchidVersion() {
         try {
             return ApplicationProperties.getVersion();

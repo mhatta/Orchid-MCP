@@ -11,6 +11,7 @@ if (orchidDir != null) {
     includeBuild(orchidDir) {
         dependencySubstitution {
             substitute module('org.mhatta:orchid') using project(':')
+            substitute module('org.mhatta:orchid-pow') using project(':orchid-pow')
         }
     }
 }

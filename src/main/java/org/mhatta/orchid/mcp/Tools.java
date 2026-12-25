@@ -85,6 +85,8 @@ public final class Tools {
                     "Tor: " + (!s.started() ? "not started" : s.ready() ? "ready" : "connecting"),
                     "Bootstrap: " + s.percent() + "% (" + s.message() + ")",
                     "Orchid: " + TorService.orchidVersion(),
+                    "Proof of work for onion services: " + (TorService.powSolverName() != null
+                            ? "yes" : "no (orchid-pow is not on the class path)"),
                     "Limits: " + config.timeoutSeconds() + " s a call, " + config.maxConcurrent()
                             + " at a time, " + config.requestsPerMinute() + " a minute, ports "
                             + config.allowedPorts() + ", " + config.maxResponseBytes() + " bytes read, "
