@@ -48,13 +48,14 @@ public final class Config {
     final int maxConcurrent;
     final int requestsPerMinute;
     final Set<Integer> allowedPorts;
+    final List<String> allowedHosts;
     final String userAgent;
     final boolean logInfo;
     final TorrcFile torrc;
 
     private Config(File dataDirectory, StartMode startMode, int timeoutSeconds, int maxResponseBytes,
             int maxTextChars, int maxConcurrent, int requestsPerMinute, Set<Integer> allowedPorts,
-            String userAgent, boolean logInfo, TorrcFile torrc) {
+            List<String> allowedHosts, String userAgent, boolean logInfo, TorrcFile torrc) {
         this.dataDirectory = dataDirectory;
         this.startMode = startMode;
         this.timeoutSeconds = timeoutSeconds;
@@ -63,6 +64,7 @@ public final class Config {
         this.maxConcurrent = maxConcurrent;
         this.requestsPerMinute = requestsPerMinute;
         this.allowedPorts = Collections.unmodifiableSet(allowedPorts);
+        this.allowedHosts = List.copyOf(allowedHosts);
         this.userAgent = userAgent;
         this.logInfo = logInfo;
         this.torrc = torrc;
@@ -76,6 +78,8 @@ public final class Config {
     public int maxConcurrent() { return maxConcurrent; }
     public int requestsPerMinute() { return requestsPerMinute; }
     public Set<Integer> allowedPorts() { return allowedPorts; }
+    /** The hosts that may be reached, with their subdomains; empty for any (--allow-hosts). */
+    public List<String> allowedHosts() { return allowedHosts; }
     public String userAgent() { return userAgent; }
     public boolean logInfo() { return logInfo; }
     /** Tor settings of the --config file; empty without one. */
@@ -107,6 +111,8 @@ public final class Config {
             "  --requests-per-minute N at most " + REQUESTS_PER_MINUTE_CEILING
                     + " (default " + DEFAULT_REQUESTS_PER_MINUTE + ")",
             "  --allow-ports LIST      destination ports, comma-separated (default 80,443)",
+            "  --allow-hosts LIST      only these hosts and their subdomains, comma-separated",
+            "                          (example.com,onion); default: any public host",
             "  --user-agent STRING     User-Agent header (default: Firefox ESR 153 on Windows)",
             "  --verbose               log Orchid's INFO messages to stderr (default: warnings only)",
             "  --help                  this text",
@@ -162,7 +168,7 @@ public final class Config {
 
         final Set<String> known = new TreeSet<>(java.util.Arrays.asList("data-dir", "start", "timeout",
                 "max-response-bytes", "max-text-chars", "max-concurrent", "requests-per-minute",
-                "allow-ports", "user-agent", "verbose", "config"));
+                "allow-ports", "allow-hosts", "user-agent", "verbose", "config"));
         for (String name : values.keySet()) {
             if (!known.contains(name)) {
                 throw new ConfigException("Unknown option: --" + name + "\n\n" + USAGE);
@@ -190,6 +196,8 @@ public final class Config {
         final int perMinute = intOption(values, "requests-per-minute", DEFAULT_REQUESTS_PER_MINUTE, 1,
                 REQUESTS_PER_MINUTE_CEILING);
         final Set<Integer> ports = parsePorts(values.getOrDefault("allow-ports", "80,443"));
+        final List<String> hosts = values.containsKey("allow-hosts")
+                ? parseHosts(values.get("allow-hosts")) : List.of();
         final String ua = values.getOrDefault("user-agent", DEFAULT_USER_AGENT);
         if (ua.isEmpty() || ua.length() > 512 || !ua.chars().allMatch(c -> c >= 0x20 && c < 0x7F)) {
             throw new ConfigException("--user-agent must be 1 to 512 printable ASCII characters");
@@ -197,8 +205,8 @@ public final class Config {
         final boolean verbose = Boolean.parseBoolean(values.getOrDefault("verbose", "false"));
         final TorrcFile torrc = values.containsKey("config")
                 ? TorrcFile.read(new File(values.get("config"))) : TorrcFile.empty();
-        return new Config(dataDir, start, timeout, maxBytes, maxChars, concurrent, perMinute, ports, ua, verbose,
-                torrc);
+        return new Config(dataDir, start, timeout, maxBytes, maxChars, concurrent, perMinute, ports, hosts, ua,
+                verbose, torrc);
     }
 
     private static int intOption(Map<String, String> values, String name, int def, int min, int max)
@@ -241,6 +249,33 @@ public final class Config {
             throw new ConfigException("--allow-ports needs at least one port");
         }
         return ports;
+    }
+
+    /*
+     * --allow-hosts: host names (with their subdomains) or address
+     * literals, comma-separated; a leading dot is dropped, a name in
+     * Unicode taken in its ASCII form.
+     */
+    static List<String> parseHosts(String list) throws ConfigException {
+        final List<String> hosts = new java.util.ArrayList<>();
+        for (String p : list.split(",")) {
+            String t = p.trim().toLowerCase(Locale.ROOT);
+            while (t.startsWith(".")) {
+                t = t.substring(1);
+            }
+            if (t.isEmpty()) {
+                continue;
+            }
+            final okhttp3.HttpUrl u = okhttp3.HttpUrl.parse("http://" + (t.indexOf(':') >= 0 ? "[" + t + "]" : t) + "/");
+            if (u == null || t.indexOf('/') >= 0 || t.indexOf('@') >= 0) {
+                throw new ConfigException("--allow-hosts: not a host name: " + t);
+            }
+            hosts.add(u.host());
+        }
+        if (hosts.isEmpty()) {
+            throw new ConfigException("--allow-hosts needs at least one host");
+        }
+        return hosts;
     }
 
     /*

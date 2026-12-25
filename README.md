@@ -92,6 +92,7 @@ a minute without one.  `--start eager` connects at once instead.
 | `--max-concurrent N` | 4 | 8 |
 | `--requests-per-minute N` | 30 | 120 |
 | `--allow-ports LIST` | `80,443` | |
+| `--allow-hosts LIST` | any public host | |
 | `--user-agent STRING` | Firefox ESR 153 on Windows | |
 | `--verbose` | warnings only | |
 
@@ -210,6 +211,15 @@ URL, and every redirect, is checked before it is requested:
 These measures narrow prompt injection; no server can prevent it.  An
 agent with other powerful tools should not act on fetched text without the
 user's confirmation.
+
+**A fetch also sends something out: its URL.**  An agent that a page or a
+document has talked into it can put what it read elsewhere (a file, a
+secret) into a URL on a site of the attacker's choice, and Tor only hides
+where that request came from.  `tor_fetch` is therefore not marked
+read-only, so that clients that let read-only tools run without asking ask
+for it; keep it that way in the client.  `--allow-hosts example.com,onion`
+limits every tool, and every redirect, to those hosts and their
+subdomains (`onion` allows every onion service).
 
 **The Tor network is not a free resource.**  At most 30 requests a minute
 (in bursts of 10) and 4 at a time; every limit has a ceiling that options

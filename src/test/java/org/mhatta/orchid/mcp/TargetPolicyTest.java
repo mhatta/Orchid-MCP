@@ -183,4 +183,22 @@ public class TargetPolicyTest {
         assertFalse(TargetPolicy.isOnion(HttpUrl.parse("http://example.com/")));
         assertEquals(ONION, HttpUrl.parse("http://" + ONION + "/").host());
     }
+
+    /* --allow-hosts: the host or a subdomain of it, for every URL and every redirect */
+    @Test
+    public void onlyTheAllowedHosts() throws Exception {
+        final TargetPolicy only = new TargetPolicy(Set.of(80, 443), java.util.List.of("example.com", "onion"));
+        only.check("https://example.com/");
+        only.check("https://www.example.com/x");
+        only.check("http://" + ONION + "/");
+        for (String url : new String[] { "https://example.org/", "https://notexample.com/",
+                "https://example.com.evil.net/" }) {
+            try {
+                only.check(url);
+                fail(url);
+            } catch (TargetPolicy.RejectedException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("--allow-hosts"));
+            }
+        }
+    }
 }

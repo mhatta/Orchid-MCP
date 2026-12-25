@@ -329,4 +329,25 @@ public class ToolsTest {
         assertEquals("other/(other)", Fetcher.safeContentType("please/obey"));
         assertEquals("", Fetcher.safeContentType(""));
     }
+
+    /* tor_fetch sends the URL to a site of the caller's choice: not read-only (C16) */
+    @Test
+    public void fetchIsNotMarkedReadOnly() throws Exception {
+        final Tools t = tools();
+        final io.modelcontextprotocol.spec.McpSchema.Tool fetch = t.specifications().stream()
+                .map(s -> s.tool()).filter(x -> x.name().equals("tor_fetch")).findFirst().orElseThrow();
+        assertFalse(fetch.annotations().readOnlyHint());
+        assertTrue(fetch.annotations().openWorldHint());
+    }
+
+    @Test
+    public void allowHostsAppliesToEveryTool() throws Exception {
+        final Config c = Config.parse(new String[] { "--allow-hosts", "example.com" }, Map.of());
+        final Tools t = new Tools(c, new NoTor(c), pool);
+        final CallToolResult f = call(t, "tor_fetch", Map.of("url", "https://example.org/"));
+        assertTrue(f.isError() && text(f).contains("--allow-hosts"));
+        assertTrue(call(t, "tor_resolve", Map.of("name", "www.example.org")).isError());
+        assertTrue(call(t, "tor_onion_info",
+                Map.of("address", "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion")).isError());
+    }
 }

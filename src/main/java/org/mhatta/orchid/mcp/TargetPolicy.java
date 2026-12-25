@@ -3,6 +3,7 @@ package org.mhatta.orchid.mcp;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -71,9 +72,21 @@ public final class TargetPolicy {
     };
 
     private final Set<Integer> allowedPorts;
+    private final List<String> allowedHosts;
 
     public TargetPolicy(Set<Integer> allowedPorts) {
+        this(allowedPorts, List.of());
+    }
+
+    /**
+     * @param allowedHosts the hosts that may be reached, each with its
+     *        subdomains ("example.com" allows www.example.com, "onion"
+     *        every onion service); empty for every host the other rules
+     *        allow (--allow-hosts)
+     */
+    public TargetPolicy(Set<Integer> allowedPorts, List<String> allowedHosts) {
         this.allowedPorts = allowedPorts;
+        this.allowedHosts = List.copyOf(allowedHosts);
     }
 
     /** Parses and checks a URL given by the agent. */
@@ -116,7 +129,26 @@ public final class TargetPolicy {
             throw new RejectedException("Port " + url.port() + " is not allowed (allowed: "
                     + allowedPorts + "; see --allow-ports)");
         }
-        checkHost(url.host());
+        checkName(url.host());
+    }
+
+    /**
+     * Checks a host given by the agent or a site: the rules of
+     * {@link #checkHost(String)}, then --allow-hosts.
+     */
+    public void checkName(String host) throws RejectedException {
+        checkHost(host);
+        if (allowedHosts.isEmpty()) {
+            return;
+        }
+        final String h = host.toLowerCase(Locale.ROOT);
+        for (String allowed : allowedHosts) {
+            if (h.equals(allowed) || h.endsWith("." + allowed)) {
+                return;
+            }
+        }
+        throw new RejectedException("Not among the hosts this server may reach (--allow-hosts)",
+                Text.clip(h, 100));
     }
 
     static void checkHost(String rawHost) throws RejectedException {

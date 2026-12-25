@@ -102,4 +102,19 @@ public class ConfigTest {
         off.setProperty("ocsp.enable", "false");
         assertNull(Config.checkJvm(off));
     }
+
+    @Test
+    public void allowedHosts() throws Exception {
+        assertTrue(Config.defaults().allowedHosts().isEmpty());
+        final Config c = Config.parse(new String[] { "--allow-hosts", " Example.COM, .onion,例え.jp,2001:db8::1" }, Map.of());
+        assertEquals(java.util.List.of("example.com", "onion", "xn--r8jz45g.jp", "2001:db8::1"), c.allowedHosts());
+        for (String bad : new String[] { ",", "a b", "x/y", "u@h" }) {
+            try {
+                Config.parse(new String[] { "--allow-hosts", bad }, Map.of());
+                fail(bad);
+            } catch (Config.ConfigException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("--allow-hosts"));
+            }
+        }
+    }
 }
