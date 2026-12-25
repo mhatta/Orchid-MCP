@@ -24,9 +24,16 @@ public final class Text {
 
     private Text() {}
 
-    /* Elements whose text a browser does not show */
+    /*
+     * Elements whose text a browser does not show, as far as the markup
+     * itself says (C18): hiding by a style sheet's class, by placing the
+     * text off the screen or by its colour is not seen without rendering
+     * the page.
+     */
     private static final String HIDDEN = "script, style, noscript, template, head, svg, math, iframe, object, embed, "
-            + "[hidden], [aria-hidden=true], [style~=(?i)display\\s*:\\s*none], [style~=(?i)visibility\\s*:\\s*hidden]";
+            + "[hidden], [aria-hidden=true], [style~=(?i)display\\s*:\\s*none], [style~=(?i)visibility\\s*:\\s*hidden], "
+            + "[style~=(?i)(^|;|\\s)font-size\\s*:\\s*0+(\\.0+)?(px|em|rem|pt|%)?\\s*(;|!|$)], "
+            + "[style~=(?i)(^|;|\\s)opacity\\s*:\\s*0+(\\.0+)?\\s*(;|!|$)]";
 
     private static final String BLOCKS = "address article aside blockquote br dd details dialog div dl dt fieldset "
             + "figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary "

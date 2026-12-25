@@ -29,8 +29,8 @@ See `CHANGELOG.md`.
 | `tor_new_identity` | New circuits for later requests (at most once every 10 seconds) | Orchid builds new circuits |
 
 `tor_fetch` returns the status, the final URL, redirects, the content type,
-the title, and the text of the page.  HTML is turned into the text a browser
-would show, with link targets kept; JSON, XML and other text types are
+the title, and the text of the page.  HTML is turned into its visible text
+(as far as the markup says what is visible), with link targets kept; JSON, XML and other text types are
 returned as they are; binary content (images, PDF, archives) is not
 downloaded at all.
 
@@ -202,9 +202,11 @@ URL, and every redirect, is checked before it is requested:
   compression bomb stops there) and at most 50,000 characters are
   returned.
 - Binary content is not downloaded.
-- Only the text a browser would show is kept: scripts, styles, templates and
-  hidden elements (`hidden`, `aria-hidden`, `display:none`,
-  `visibility:hidden`) are dropped.
+- Text that the markup itself hides is dropped: scripts, styles, templates
+  and hidden elements (`hidden`, `aria-hidden`, and inline `display:none`,
+  `visibility:hidden`, `font-size:0` and `opacity:0`).  Text hidden by a
+  style sheet's class, placed off the screen or written in the colour of
+  the background is not seen without rendering the page, and is kept.
 - Characters that do not print are removed: control characters,
   bidirectional overrides, zero-width characters and Unicode tag
   characters, which can spell out instructions that a reader of the page
