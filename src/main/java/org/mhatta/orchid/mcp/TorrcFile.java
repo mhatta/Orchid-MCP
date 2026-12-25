@@ -161,6 +161,10 @@ public final class TorrcFile {
             } catch (IOException e) {
                 problems.add("line " + l.number() + ": unreadable");
             }
+            final String weakened = weakens(config, l.text());
+            if (weakened != null) {
+                problems.add("line " + l.number() + ": " + weakened);
+            }
             /*
              * Orchid takes a bridge line that it cannot use (a transport
              * that is not built in, such as snowflake; an obfs4 line without
@@ -184,6 +188,27 @@ public final class TorrcFile {
             }
         }
         return problems;
+    }
+
+    /*
+     * An option that turns off what protects the user's anonymity, which
+     * Orchid accepts (C10): entry guards, the padding of connections and
+     * circuits.  (UseNTorHandshake is ignored by Orchid: ntor is always used.)  Such lines turn up in a torrc copied
+     * from elsewhere; Orchid-MCP stops rather than run with them.  Judged
+     * by the setting after the line, so that "0", "false" and the like are
+     * all caught.  Returns why, or null.
+     */
+    static String weakens(TorConfig config, String line) {
+        final String name = line.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+        final boolean off;
+        switch (name) {
+            case "useentryguards" -> off = !config.getUseEntryGuards();
+            case "connectionpadding" -> off = !config.getConnectionPadding();
+            case "circuitpadding" -> off = !config.getCircuitPadding();
+            default -> off = false;
+        }
+        return off ? line.split("\\s+", 2)[0] + " is turned off here, which weakens anonymity; Orchid-MCP "
+                + "does not run with it (remove the line)" : null;
     }
 
     /** The number of option lines and of onion service keys, for the start-up message. */

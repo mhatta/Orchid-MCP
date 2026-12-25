@@ -134,4 +134,19 @@ public class TorrcFileTest {
             assertTrue(e.getMessage().contains("cannot read"));
         }
     }
+
+    /* Options that weaken anonymity stop the server (C10) */
+    @Test
+    public void optionsThatWeakenAnonymityStopTheServer() throws Exception {
+        for (String line : new String[] { "UseEntryGuards 0", "ConnectionPadding 0", "CircuitPadding 0",
+                "useentryguards false" }) {
+            final String e = error(file("ExitNodes {de}\n" + line + "\n"));
+            assertTrue(line + ": " + e, e.contains("line 2") && e.contains("weakens anonymity"));
+        }
+        // Turned on, or left as they are, they are fine
+        try (TorClient probe = new TorClient()) {
+            assertTrue(TorrcFile.read(file("UseEntryGuards 1\nConnectionPadding auto\nCircuitPadding 1\n"))
+                    .applyTo(probe.getConfig()).isEmpty());
+        }
+    }
 }

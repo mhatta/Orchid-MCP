@@ -135,7 +135,9 @@ unknown option or a bad value stops the server at start-up, with the line
 number; the value is not repeated, as it may be a bridge or a key.  The
 options that keep requests inside Tor and off the local network
 (`ClientRejectInternalAddresses`, `EnforceDistinctSubnets`, `SafeLogging`)
-cannot be set here, nor `DataDirectory` (use `--data-dir`).  Keep the file
+cannot be set here, nor `DataDirectory` (use `--data-dir`).  Lines that
+turn off what protects anonymity (`UseEntryGuards 0`, `ConnectionPadding 0`,
+`CircuitPadding 0`) also stop the server.  Keep the file
 and the key directory readable by you only (`chmod 600`); Orchid-MCP warns
 if others can read them.
 
