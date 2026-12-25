@@ -264,11 +264,12 @@ public final class Tools {
                 return error("The argument name (a string) is missing");
             }
             // The rules for hosts in URLs, before Tor is started or a request is counted
-            final String name = ((String) nameArg).trim().toLowerCase(java.util.Locale.ROOT);
-            final HttpUrl asUrl = HttpUrl.parse("http://" + name + "/");
-            if (name.isEmpty() || asUrl == null || !asUrl.host().equals(name)) {
-                return error("Not a host name: " + Text.clip(Text.sanitize(name), 100));
+            final String given = ((String) nameArg).trim().toLowerCase(java.util.Locale.ROOT);
+            final String name = hostName(given);
+            if (name == null) {
+                return error("Not a host name: " + Text.clip(Text.sanitize(given), 100));
             }
+            final HttpUrl asUrl = HttpUrl.parse("http://" + name + "/");
             try {
                 policy.checkName(name);
             } catch (TargetPolicy.RejectedException e) {
@@ -286,6 +287,20 @@ public final class Tools {
                 return ok(formatResolve(name, r.getAddresses(), r.getTtlSeconds(), r.getExit()));
             });
         }).build();
+    }
+
+    /*
+     * The name as it is looked up: its ASCII form, so that a name in
+     * Unicode (例え.jp) is taken as the URL of a page would take it
+     * (xn--r8jz45g.jp) (C20).  Null for what is not a host name alone (a
+     * path, a port, a user name, spaces).
+     */
+    static String hostName(String given) {
+        if (given.isEmpty() || given.chars().anyMatch(ch -> ch <= ' ' || "/\\@?#%[]:".indexOf(ch) >= 0)) {
+            return null;
+        }
+        final HttpUrl u = HttpUrl.parse("http://" + given + "/");
+        return u == null ? null : u.host();
     }
 
     static String formatResolve(String name, List<InetAddress> answer, int ttlSeconds) {

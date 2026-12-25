@@ -376,4 +376,15 @@ public class ToolsTest {
         Thread.sleep(200);
         assertEquals("after", text(t.networkCall(5, d -> Tools.ok("after"))));
     }
+
+    /* A name in Unicode is looked up in its ASCII form, as in a URL (C20) */
+    @Test
+    public void namesInUnicodeAreTakenInTheirAsciiForm() {
+        assertEquals("xn--r8jz45g.jp", Tools.hostName("例え.jp"));
+        assertEquals("www.example.com", Tools.hostName("www.example.com"));
+        for (String bad : new String[] { "", "a b.example", "example.com/x", "example.com:80", "u@example.com",
+                "2606:4700:4700::1111", "[::1]" }) {
+            assertEquals(bad, null, Tools.hostName(bad));
+        }
+    }
 }
