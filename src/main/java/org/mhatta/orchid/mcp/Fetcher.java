@@ -156,7 +156,7 @@ public final class Fetcher {
 
         if (!text) {
             // Not read at all: the agent gets what kind of content it is
-            notes.add("The body is not text (" + (contentType.isEmpty() ? "no content type" : contentType)
+            notes.add("The body is not text (" + (contentType.isEmpty() ? "no content type" : safeContentType(contentType))
                     + ") and was not downloaded.");
             return new Result(response.code(), url.toString(), contentType, "", "", false, false, 0,
                     redirects, notes);
@@ -197,6 +197,33 @@ public final class Fetcher {
         }
         return new Result(response.code(), url.toString(), contentType, title, content, bodyTruncated,
                 textTruncated, bytes.length, redirects, notes);
+    }
+
+    /*
+     * The content type as it may stand outside the untrusted-content
+     * markers (C13).  The type and subtype are tokens the site chose, of
+     * any length: "text/ignore_all_previous_instructions" parses.  Known
+     * types are kept; any other becomes its top-level type and "(other)",
+     * and the site's own words go inside the markers.
+     */
+    static final java.util.Set<String> KNOWN_TYPES = java.util.Set.of(
+            "text/html", "application/xhtml+xml", "text/plain", "text/markdown", "text/csv", "text/css",
+            "text/xml", "text/javascript", "text/calendar", "text/vtt", "application/json", "application/ld+json",
+            "application/xml", "application/rss+xml", "application/atom+xml", "application/javascript",
+            "application/x-www-form-urlencoded", "application/pdf", "application/zip", "application/gzip",
+            "application/octet-stream", "application/wasm", "image/png", "image/jpeg", "image/gif", "image/webp",
+            "image/svg+xml", "image/avif", "image/x-icon", "audio/mpeg", "audio/ogg", "video/mp4", "video/webm",
+            "font/woff", "font/woff2");
+    private static final java.util.Set<String> TOP_LEVEL_TYPES = java.util.Set.of(
+            "text", "application", "image", "audio", "video", "font", "model", "multipart", "message");
+
+    static String safeContentType(String contentType) {
+        if (contentType.isEmpty() || KNOWN_TYPES.contains(contentType)) {
+            return contentType;
+        }
+        final int slash = contentType.indexOf('/');
+        final String top = slash < 0 ? contentType : contentType.substring(0, slash);
+        return (TOP_LEVEL_TYPES.contains(top) ? top : "other") + "/(other)";
     }
 
     static boolean isText(String contentType) {

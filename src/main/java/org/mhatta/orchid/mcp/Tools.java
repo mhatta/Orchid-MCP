@@ -188,7 +188,7 @@ public final class Tools {
 
     /*
      * Outside the markers only what Orchid-MCP itself says: the status
-     * code, the content type (a parsed type/subtype) and its own notes.
+     * code, the content type if it is a known one (C13) and its own notes.
      * Everything the site chose (the title, the final URL, where it
      * redirected to) goes inside, with the text: a title is free text of up
      * to 300 characters, and a model trusts what looks like metadata more
@@ -201,7 +201,8 @@ public final class Tools {
     String formatFetch(Fetcher.Result r, String markerId) {
         final StringBuilder sb = new StringBuilder();
         sb.append("Status: ").append(r.status()).append('\n');
-        sb.append("Content-Type: ").append(r.contentType().isEmpty() ? "(none)" : r.contentType()).append('\n');
+        final String safeType = Fetcher.safeContentType(r.contentType());
+        sb.append("Content-Type: ").append(safeType.isEmpty() ? "(none)" : safeType).append('\n');
         if (!r.redirects().isEmpty()) {
             sb.append("Redirects: ").append(r.redirects().size()).append('\n');
         }
@@ -210,6 +211,9 @@ public final class Tools {
         }
         final StringBuilder page = new StringBuilder();
         page.append("URL: ").append(r.finalUrl()).append('\n');
+        if (!safeType.equals(r.contentType())) {
+            page.append("Content-Type: ").append(Text.clip(r.contentType(), 64)).append('\n');
+        }
         for (String redirect : r.redirects()) {
             page.append("Redirect: ").append(redirect).append('\n');
         }
