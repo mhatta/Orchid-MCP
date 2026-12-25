@@ -464,6 +464,12 @@ public final class Tools {
         if (t instanceof TimeoutException) {
             return error("Timed out");
         }
+        if (t instanceof com.subgraph.orchid.OnionServiceConnectException) {
+            return error("Failed: " + Fetcher.describe((com.subgraph.orchid.OnionServiceConnectException) t));
+        }
+        if (t instanceof com.subgraph.orchid.IsolationLimitException) {
+            return error("Failed: " + Fetcher.describe((com.subgraph.orchid.IsolationLimitException) t));
+        }
         if (t instanceof OpenFailedException) {
             // Orchid's messages do not hold the name; hide addresses all the same
             return error("Failed: " + Fetcher.scrubAddresses(String.valueOf(t.getMessage())));

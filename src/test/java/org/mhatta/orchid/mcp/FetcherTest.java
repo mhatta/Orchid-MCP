@@ -300,4 +300,36 @@ public class FetcherTest {
         assertFalse(d, d.contains("192.0.2.7"));
         assertFalse(d, d.contains("a.example"));
     }
+
+    /* Where a stream to an onion service failed, from Orchid 3.5.0, without its message */
+    @Test
+    public void onionServiceFailuresSayWhere() {
+        final com.subgraph.orchid.OnionServiceConnectException noKey = new com.subgraph.orchid.OnionServiceConnectException(
+                "No key for abcdefgh.onion", com.subgraph.orchid.OnionServiceConnectException.Stage.CLIENT_AUTHORIZATION_REQUIRED);
+        final java.net.ConnectException wrapped = new java.net.ConnectException("Failed to connect to abcdefgh.onion");
+        wrapped.initCause(noKey);
+        final String d = Fetcher.describe(wrapped);
+        assertTrue(d, d.contains("ClientOnionAuthDir"));
+        assertFalse(d, d.contains("abcdefgh"));
+
+        final String port = Fetcher.describe(new com.subgraph.orchid.OnionServiceConnectException(
+                "x", com.subgraph.orchid.OnionServiceConnectException.Stage.STREAM, 6));
+        assertTrue(port, port.contains("no server on this port"));
+        final String down = Fetcher.describe(new com.subgraph.orchid.OnionServiceConnectException(
+                "x", com.subgraph.orchid.OnionServiceConnectException.Stage.STREAM, 1));
+        assertTrue(down, down.contains("down"));
+        for (com.subgraph.orchid.OnionServiceConnectException.Stage stage
+                : com.subgraph.orchid.OnionServiceConnectException.Stage.values()) {
+            final String w = Fetcher.describe(new com.subgraph.orchid.OnionServiceConnectException("secret.onion", stage));
+            assertFalse(w, w.contains("secret"));
+        }
+    }
+
+    @Test
+    public void theLimitOfIsolationGroupsIsToldAsSuch() {
+        final java.net.ConnectException wrapped = new java.net.ConnectException("refused");
+        wrapped.initCause(new com.subgraph.orchid.IsolationLimitException("Too many isolation groups", 64));
+        final String d = Fetcher.describe(wrapped);
+        assertTrue(d, d.contains("too many sites") && d.contains("64"));
+    }
 }

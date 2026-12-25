@@ -243,6 +243,16 @@ public final class Fetcher {
      * no relay (SafeLogging), when Orchid could not open the stream.
      */
     static String describe(IOException e) {
+        final com.subgraph.orchid.OnionServiceConnectException onion =
+                causeOf(e, com.subgraph.orchid.OnionServiceConnectException.class);
+        if (onion != null) {
+            return describe(onion);
+        }
+        final com.subgraph.orchid.IsolationLimitException limit =
+                causeOf(e, com.subgraph.orchid.IsolationLimitException.class);
+        if (limit != null) {
+            return describe(limit);
+        }
         final String orchid = orchidMessage(e);
         if (orchid != null) {
             return "Tor could not open the connection: " + Text.clip(Text.sanitize(scrubAddresses(orchid)), 300);
@@ -272,6 +282,68 @@ public final class Fetcher {
             return "the connection failed";
         }
         return "a connection error (" + e.getClass().getSimpleName() + ")";
+    }
+
+    /*
+     * Where a stream to an onion service failed (Orchid 3.5.0 and later),
+     * in Orchid-MCP's words: the stage, never Orchid's message, which may
+     * name the service.
+     */
+    static String describe(com.subgraph.orchid.OnionServiceConnectException e) {
+        switch (e.getStage()) {
+            case ADDRESS:
+                return "the onion address is not valid";
+            case NO_CONSENSUS:
+                return "Tor has no consensus yet to find the onion service in";
+            case DESCRIPTOR_UNREACHABLE:
+                return "no directory that holds the onion service's descriptor could be reached";
+            case DESCRIPTOR_NOT_FOUND:
+                return "the onion service's descriptor was not found: the service is not running, "
+                        + "or the address is wrong";
+            case DESCRIPTOR_INVALID:
+                return "the onion service's descriptor is not valid";
+            case CLIENT_AUTHORIZATION_REQUIRED:
+                return "the onion service is only for clients with a key, and no key for it is configured "
+                        + "(ClientOnionAuthDir in the --config file)";
+            case CLIENT_AUTHORIZATION_FAILED:
+                return "the onion service is only for clients with a key, and the configured key is not one "
+                        + "of its clients'";
+            case NO_INTRODUCTION_POINTS:
+                return "the onion service's descriptor has no introduction point that can be used";
+            case INTRODUCTION_FAILED:
+                return "the onion service's introduction points could not be reached or refused the "
+                        + "introduction (the service may be overloaded)";
+            case RENDEZVOUS_FAILED:
+                return "the onion service did not come to the rendezvous";
+            case STREAM:
+                switch (e.getEndReason()) {
+                    case 6:
+                        return "the onion service has no server on this port";
+                    case 1:
+                        return "the onion service's server on this port is down";
+                    default:
+                        return "the onion service ended the connection";
+                }
+            default:
+                return "the onion service could not be reached";
+        }
+    }
+
+    /* Too many sites have circuits at once (Orchid 3.4.0 and later) */
+    static String describe(com.subgraph.orchid.IsolationLimitException e) {
+        return "Tor has circuits for too many sites at once (at most " + e.getLimit()
+                + "); try again in a little while";
+    }
+
+    /* The first exception of this type among e and its causes, or null */
+    static <T extends Throwable> T causeOf(Throwable e, Class<T> type) {
+        Throwable t = e;
+        for (int depth = 0; t != null && depth < 8; depth++, t = t.getCause()) {
+            if (type.isInstance(t)) {
+                return type.cast(t);
+            }
+        }
+        return null;
     }
 
     /*
