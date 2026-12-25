@@ -246,4 +246,34 @@ public class ToolsTest {
         assertTrue(Tools.formatResolve("x.example.com", List.of(InetAddress.getByName("127.0.0.1")), 0)
                 .contains("Addresses: none"));
     }
+
+    /* Orchid 3.5.0 names the exit that answered: its nickname and country, not its address */
+    @Test
+    public void theExitThatAnsweredIsNamed() throws Exception {
+        final String out = Tools.formatResolve("www.example.com", List.of(InetAddress.getByName("93.184.215.14")), 60,
+                new RelayInfo("CCCC", "TheExit", "nl"));
+        assertTrue(out, out.contains("Exit relay: TheExit (NL)"));
+    }
+
+    @Test
+    public void conflux() {
+        final RelayInfo guard = new RelayInfo("AAAA", "MyGuard", "de");
+        final RelayInfo guard2 = new RelayInfo("EEEE", "OtherGuard", "fi");
+        final RelayInfo middle = new RelayInfo("BBBB", "Middle", "fr");
+        final RelayInfo exit = new RelayInfo("CCCC", "TheExit", "nl");
+        final String out = Tools.formatCircuits(List.of(new CircuitInfo(CircuitInfo.Purpose.EXIT,
+                CircuitInfo.State.OPEN, List.of(guard, middle, exit), 1, true, 5, List.of(),
+                List.of(List.of(guard2, middle, exit)))));
+        assertTrue(out, out.contains("Conflux: the streams go over 2 circuits"));
+        assertFalse(out, out.contains("OtherGuard"));
+    }
+
+    @Test
+    public void theClockIsToldWhenItIsFarOff() {
+        assertTrue(Tools.clock(null).startsWith("not known"));
+        assertTrue(Tools.clock(-120L).startsWith("within 5 minutes"));
+        assertTrue(Tools.clock(1800L).contains("30 minutes ahead"));
+        final String far = Tools.clock(-7200L);
+        assertTrue(far, far.contains("2 hours behind") && far.contains("set the clock"));
+    }
 }

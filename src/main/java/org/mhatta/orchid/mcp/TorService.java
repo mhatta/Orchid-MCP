@@ -40,7 +40,12 @@ import okhttp3.OkHttpClient;
 public class TorService {
 
     /** Where Tor is in starting up. */
-    public record Status(boolean started, boolean ready, int percent, String message) {}
+    /**
+     * Where Tor is in starting up.  {@code clockSkewSeconds}: how far the
+     * local clock seems to be from the relays' (positive if ahead), or null
+     * until Orchid knows (three relays reached directly).
+     */
+    public record Status(boolean started, boolean ready, int percent, String message, Long clockSkewSeconds) {}
 
     /** Thrown by {@link #start()} once the service has been stopped. */
     public static final class StoppedException extends IllegalStateException {
@@ -111,10 +116,12 @@ public class TorService {
 
     public synchronized Status status() {
         if (client == null) {
-            return new Status(false, false, 0, "Not started (Tor starts at the first request)");
+            return new Status(false, false, 0, "Not started (Tor starts at the first request)", null);
         }
         final int percent = client.getBootstrapPercent();
-        return new Status(true, percent >= 100, percent, client.getBootstrapMessage());
+        final java.util.OptionalLong skew = client.getClockSkew();
+        return new Status(true, percent >= 100, percent, client.getBootstrapMessage(),
+                skew.isPresent() ? skew.getAsLong() : null);
     }
 
     /**

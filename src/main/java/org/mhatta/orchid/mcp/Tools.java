@@ -83,7 +83,8 @@ public final class Tools {
             final TorService.Status s = tor.status();
             final String text = String.join("\n",
                     "Tor: " + (!s.started() ? "not started" : s.ready() ? "ready" : "connecting"),
-                    "Bootstrap: " + s.percent() + "% (" + s.message() + ")",
+                    "Bootstrap: " + s.percent() + "% (" + Text.sanitize(s.message()) + ")",
+                    "Clock: " + clock(s.clockSkewSeconds()),
                     "Orchid: " + TorService.orchidVersion(),
                     "Proof of work for onion services: " + (TorService.powSolverName() != null
                             ? "yes" : "no (orchid-pow is not on the class path)"),
@@ -94,6 +95,24 @@ public final class Tools {
                     "Sites with circuits of their own: " + tor.siteCount());
             return ok(text);
         }).build();
+    }
+
+    /*
+     * The local clock against the relays' (Orchid 3.4.0 and later).  Tor
+     * needs it right to within about an hour: further out, the consensus
+     * seems expired and obfs4 bridges refuse the handshake.
+     */
+    static String clock(Long skewSeconds) {
+        if (skewSeconds == null) {
+            return "not known yet (Orchid compares it with three relays first)";
+        }
+        final long off = Math.abs(skewSeconds);
+        if (off < 300) {
+            return "within 5 minutes of the relays'";
+        }
+        final String amount = off < 5400 ? (off / 60) + " minutes" : (off / 3600) + " hours";
+        return amount + (skewSeconds > 0 ? " ahead of" : " behind") + " the relays'"
+                + (off >= 3600 ? "; Tor needs it right to within about an hour: set the clock" : "");
     }
 
     /* tor_fetch */
@@ -221,12 +240,17 @@ public final class Tools {
             return networkCall(config.timeoutSeconds(), deadline -> {
                 final ResolveResult r = tor.resolve(name,
                         java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
-                return ok(formatResolve(name, r.getAddresses(), r.getTtlSeconds()));
+                return ok(formatResolve(name, r.getAddresses(), r.getTtlSeconds(), r.getExit()));
             });
         }).build();
     }
 
     static String formatResolve(String name, List<InetAddress> answer, int ttlSeconds) {
+        return formatResolve(name, answer, ttlSeconds, null);
+    }
+
+    /* exit: the relay that answered (Orchid 3.5.0 and later), or null */
+    static String formatResolve(String name, List<InetAddress> answer, int ttlSeconds, RelayInfo exit) {
         final List<String> kept = new ArrayList<>();
         int dropped = 0;
         for (InetAddress a : answer) {
@@ -246,6 +270,9 @@ public final class Tools {
         }
         if (ttlSeconds > 0) {
             sb.append("TTL: ").append(ttlSeconds).append(" s\n");
+        }
+        if (exit != null) {
+            sb.append("Exit relay: ").append(relay(exit)).append('\n');
         }
         if (dropped > 0) {
             sb.append("Note: the exit relay also gave ").append(dropped)
@@ -310,10 +337,12 @@ public final class Tools {
             sb.append('\n');
             final List<RelayInfo> path = c.getPath();
             if (exit && c.getState() == CircuitInfo.State.OPEN && !path.isEmpty()) {
-                final RelayInfo last = path.get(path.size() - 1);
-                sb.append("  Exit: ").append(Text.clip(Text.sanitize(String.valueOf(last.getNickname())), 19))
-                        .append(" (").append(last.getCountryCode() == null ? "country unknown"
-                                : last.getCountryCode().toUpperCase(java.util.Locale.ROOT)).append(")\n");
+                sb.append("  Exit: ").append(relay(path.get(path.size() - 1))).append('\n');
+            }
+            if (c.isConflux()) {
+                // The other circuits of the set end at the same exit; only how many
+                sb.append("  Conflux: the streams go over ").append(c.getConfluxLegs().size() + 1)
+                        .append(" circuits to this exit, through different guards\n");
             }
             for (StreamInfo s : c.getStreams()) {
                 sb.append("  Stream: ");
@@ -339,6 +368,13 @@ public final class Tools {
                     + " built in advance (or being built) that no request has used yet: not listed.";
         }
         return out;
+    }
+
+    /* A relay as the agent sees it: its nickname and country, never its address */
+    static String relay(RelayInfo r) {
+        return Text.clip(Text.sanitize(String.valueOf(r.getNickname())), 19) + " ("
+                + (r.getCountryCode() == null ? "country unknown" : r.getCountryCode().toUpperCase(java.util.Locale.ROOT))
+                + ")";
     }
 
     /* tor_check_exit */
