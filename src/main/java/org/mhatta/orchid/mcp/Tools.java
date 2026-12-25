@@ -567,6 +567,14 @@ public final class Tools {
         CallToolResult run(long deadlineNanos) throws Exception;
     }
 
+    /*
+     * A slot is held for as long as the work runs, not only until the
+     * caller stops waiting (C19): a call past its deadline that has not yet
+     * ended (an Orchid wait that does not notice the interrupt at once)
+     * still counts, so no more than maxConcurrent requests ever run, and a
+     * later call is never queued behind it in the pool, using up its own
+     * deadline there.
+     */
     CallToolResult networkCall(int timeoutSeconds, NetworkCall body) {
         final long wait = limiter.tryAcquire();
         if (wait > 0) {
@@ -577,35 +585,53 @@ public final class Tools {
             return error("Too many requests at the same time (at most " + config.maxConcurrent()
                     + "). Wait for one to finish.");
         }
+        // Whoever sets it releases the slot: the work when it starts, or the caller if it never will
+        final java.util.concurrent.atomic.AtomicBoolean claimed = new java.util.concurrent.atomic.AtomicBoolean();
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+        final Future<CallToolResult> future;
         try {
-            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
-            final Future<CallToolResult> future = pool.submit(() -> {
-                final long left = deadline - System.nanoTime();
-                try {
-                    tor.awaitReady(TimeUnit.NANOSECONDS.toMillis(left));
-                } catch (TimeoutException e) {
-                    final TorService.Status s = tor.status();
-                    return error("Tor is still connecting (" + s.percent() + "%: " + s.message()
-                            + "). Try again in a little while.");
+            future = pool.submit(() -> {
+                if (!claimed.compareAndSet(false, true)) {
+                    return null;    // the caller gave up before this started
                 }
-                return body.run(deadline);
+                try {
+                    final long left = deadline - System.nanoTime();
+                    try {
+                        tor.awaitReady(TimeUnit.NANOSECONDS.toMillis(left));
+                    } catch (TimeoutException e) {
+                        final TorService.Status s = tor.status();
+                        return error("Tor is still connecting (" + s.percent() + "%: " + Text.sanitize(s.message())
+                                + "). Try again in a little while.");
+                    }
+                    return body.run(deadline);
+                } finally {
+                    slots.release();
+                }
             });
-            try {
-                // A little longer than the deadline, for the call to return its own timeout message
-                return future.get(TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()) + 2000,
-                        TimeUnit.MILLISECONDS);
-            } catch (TimeoutException e) {
-                future.cancel(true);
-                return error("Timed out after " + timeoutSeconds + " s");
-            } catch (InterruptedException e) {
-                future.cancel(true);
-                Thread.currentThread().interrupt();
-                return error("Interrupted");
-            } catch (ExecutionException e) {
-                return errorFor(e.getCause());
-            }
-        } finally {
+        } catch (java.util.concurrent.RejectedExecutionException e) {
             slots.release();
+            return error("Orchid-MCP is shutting down");
+        }
+        try {
+            // A little longer than the deadline, for the call to return its own timeout message
+            return future.get(TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()) + 2000,
+                    TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            giveUp(future, claimed);
+            return error("Timed out after " + timeoutSeconds + " s");
+        } catch (InterruptedException e) {
+            giveUp(future, claimed);
+            Thread.currentThread().interrupt();
+            return error("Interrupted");
+        } catch (ExecutionException e) {
+            return errorFor(e.getCause());
+        }
+    }
+
+    private void giveUp(Future<CallToolResult> future, java.util.concurrent.atomic.AtomicBoolean claimed) {
+        future.cancel(true);
+        if (claimed.compareAndSet(false, true)) {
+            slots.release();        // it never started, and now never will
         }
     }
 

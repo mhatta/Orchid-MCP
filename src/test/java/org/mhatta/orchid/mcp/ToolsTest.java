@@ -350,4 +350,30 @@ public class ToolsTest {
         assertTrue(call(t, "tor_onion_info",
                 Map.of("address", "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion")).isError());
     }
+
+    /* A call past its deadline holds its slot until its work ends (C19) */
+    @Test
+    public void aSlotIsHeldUntilTheWorkEnds() throws Exception {
+        final Tools t = tools("--timeout", "5", "--max-concurrent", "1");
+        final CountDownLatch done = new CountDownLatch(1);
+        final CallToolResult late = t.networkCall(5, d -> {
+            // Work that does not notice the interrupt, for a while
+            final long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(9);
+            while (System.nanoTime() < until) {
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException e) {
+                    // carries on
+                }
+            }
+            done.countDown();
+            return Tools.ok("late");
+        });
+        assertTrue(text(late).contains("Timed out"));
+        final CallToolResult meanwhile = t.networkCall(5, d -> Tools.ok("meanwhile"));
+        assertTrue(meanwhile.isError() && text(meanwhile).contains("at the same time"));
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        Thread.sleep(200);
+        assertEquals("after", text(t.networkCall(5, d -> Tools.ok("after"))));
+    }
 }
