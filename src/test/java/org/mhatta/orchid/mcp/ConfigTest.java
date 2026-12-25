@@ -1,6 +1,7 @@
 package org.mhatta.orchid.mcp;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -85,5 +86,20 @@ public class ConfigTest {
             assertEquals(new File(System.getProperty("user.home"), ".local/share/orchid-mcp"),
                     Config.defaultDataDirectory(Map.of("XDG_DATA_HOME", "relative")));
         }
+    }
+
+    /* The JDK must not check certificates over the network itself, around Tor (C17) */
+    @Test
+    public void jvmSettingsThatGoAroundTorAreRefused() {
+        assertNull(Config.checkJvm(new java.util.Properties()));
+        for (String p : Config.DIRECT_FETCH_PROPERTIES) {
+            final java.util.Properties props = new java.util.Properties();
+            props.setProperty(p, "true");
+            final String e = Config.checkJvm(props);
+            assertTrue(p, e != null && e.contains(p));
+        }
+        final java.util.Properties off = new java.util.Properties();
+        off.setProperty("ocsp.enable", "false");
+        assertNull(Config.checkJvm(off));
     }
 }

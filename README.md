@@ -153,6 +153,11 @@ is built on these assumptions:
   client is pinned to `Proxy.NO_PROXY`, so the JVM's proxy settings
   (`https.proxyHost`, the system proxy selector) cannot send a request
   around Tor.
+- The JDK does not check certificates over the network itself: a JVM set
+  to do so (`ocsp.enable`, `com.sun.net.ssl.checkRevocation`,
+  `com.sun.security.enableCRLDP` or `com.sun.security.enableAIAcaIssuers`
+  true, as in `JAVA_OPTS`) would connect to OCSP and CA servers around Tor,
+  and Orchid-MCP refuses to start under it.
 - Host names are never resolved locally.  The exit relay resolves them.
   (The one name that is: a WebTunnel bridge's server, before Tor is
   reached; see "Tor settings".)

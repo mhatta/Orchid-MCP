@@ -45,6 +45,13 @@ public final class Main {
         System.setProperty("org.slf4j.simpleLogger.defaultLogLevel", "warn");
         System.setProperty("org.slf4j.simpleLogger.logFile", "System.err");
 
+        final String jvm = Config.checkJvm(System.getProperties());
+        if (jvm != null) {
+            System.err.println(jvm);
+            System.exit(2);
+            return;
+        }
+
         final Config config;
         try {
             config = Config.parse(args, System.getenv());

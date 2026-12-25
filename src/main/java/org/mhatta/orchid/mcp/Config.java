@@ -2,6 +2,7 @@ package org.mhatta.orchid.mcp;
 
 import java.io.File;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -240,6 +241,33 @@ public final class Config {
             throw new ConfigException("--allow-ports needs at least one port");
         }
         return ports;
+    }
+
+    /*
+     * System properties under which the JDK itself connects to the network
+     * while checking a TLS certificate: OCSP, CRL distribution points and
+     * the CA issuers of the AIA extension (C17).  Those connections go
+     * straight from this computer, around Tor, and tell which sites'
+     * certificates are being checked.  All are off by default; given in
+     * JAVA_OPTS, ORCHID_MCP_OPTS or JAVA_TOOL_OPTIONS they would be on.
+     */
+    static final List<String> DIRECT_FETCH_PROPERTIES = List.of("com.sun.net.ssl.checkRevocation",
+            "ocsp.enable", "com.sun.security.enableCRLDP", "com.sun.security.enableAIAcaIssuers");
+
+    /** Why the JVM's settings would take connections around Tor, or null if they would not. */
+    public static String checkJvm(java.util.Properties props) {
+        final List<String> on = new java.util.ArrayList<>();
+        for (String p : DIRECT_FETCH_PROPERTIES) {
+            if (Boolean.parseBoolean(props.getProperty(p, "false").trim())) {
+                on.add(p);
+            }
+        }
+        if (on.isEmpty()) {
+            return null;
+        }
+        return "The JVM is set to check TLS certificates over the network itself (" + String.join(", ", on)
+                + "=true): those connections would go around Tor.  Remove the setting (JAVA_OPTS, "
+                + "ORCHID_MCP_OPTS, JAVA_TOOL_OPTIONS).";
     }
 
     /*
