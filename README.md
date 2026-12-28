@@ -228,9 +228,11 @@ user's confirmation.
 **A fetch also sends something out: its URL.**  An agent that a page or a
 document has talked into it can put what it read elsewhere (a file, a
 secret) into a URL on a site of the attacker's choice, and Tor only hides
-where that request came from.  `tor_fetch` is therefore not marked
-read-only, so that clients that let read-only tools run without asking ask
-for it; keep it that way in the client.  `--allow-hosts example.com,onion`
+where that request came from.  A lookup sends its name to the name servers
+of the name's domain in the same way (`secret.attacker.example`).
+`tor_fetch` and `tor_resolve` are therefore not marked read-only, so that
+clients that let read-only tools run without asking ask for them; keep it
+that way in the client.  `--allow-hosts example.com,onion`
 limits every tool, and every redirect, to those hosts and their
 subdomains (`onion` allows every onion service).
 

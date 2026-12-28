@@ -338,6 +338,10 @@ public class ToolsTest {
                 .map(s -> s.tool()).filter(x -> x.name().equals("tor_fetch")).findFirst().orElseThrow();
         assertFalse(fetch.annotations().readOnlyHint());
         assertTrue(fetch.annotations().openWorldHint());
+        // Nor tor_resolve: the name reaches the domain's name servers
+        final io.modelcontextprotocol.spec.McpSchema.Tool resolve = t.specifications().stream()
+                .map(s -> s.tool()).filter(x -> x.name().equals("tor_resolve")).findFirst().orElseThrow();
+        assertFalse(resolve.annotations().readOnlyHint());
     }
 
     @Test

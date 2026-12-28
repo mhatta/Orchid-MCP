@@ -253,8 +253,11 @@ public final class Tools {
                         + "that no DNS server sees this computer ask. The answer comes from the exit's "
                         + "resolver and may differ from what other resolvers say. Addresses that are not on "
                         + "the public Internet are left out. Onion addresses have no IP address; fetch them "
-                        + "with tor_fetch.")
-                .annotations(ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
+                        + "with tor_fetch. The name itself reaches the name servers of its domain: never "
+                        + "look up a name built from personal or confidential information.")
+                // Not read-only, as tor_fetch (C16): the name goes to the domain's own name servers, so
+                // secret.attacker.example carries "secret" to whoever runs attacker.example
+                .annotations(ToolAnnotations.builder().readOnlyHint(false).destructiveHint(false)
                         .idempotentHint(true).openWorldHint(true).build())
                 .build();
         return SyncToolSpecification.builder().tool(tool).callHandler((exchange, request) -> {
