@@ -35,10 +35,10 @@ repositories {
 
 ext {
     orchidVersion = '3.6.0'
-    mcpVersion = '2.2.0'
-    okhttpVersion = '5.4.0'
+    mcpVersion = '2.2.1'
+    okhttpVersion = '5.5.1'
     jsoupVersion = '1.24.1'
-    slf4jVersion = '2.0.17'
+    slf4jVersion = '2.0.20'
 }
 
 dependencies {
