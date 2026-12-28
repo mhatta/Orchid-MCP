@@ -351,8 +351,8 @@ public final class Tools {
                 + "}";
         final Tool tool = Tool.builder("tor_onion_info", schema(props, List.of("address")))
                 .title("Check an onion service's descriptor")
-                .description("Reads what an onion service publishes about itself (its descriptor) from the Tor "
-                        + "directories, without connecting to the service: whether the service is online at all, "
+                .description("Reads what an onion service publishes about itself now (its descriptor, fetched "
+                        + "anew) from the Tor directories, without connecting to the service: whether the service is online at all, "
                         + "whether it is only for clients with a key, whether it is a single onion service (one "
                         + "that gives up its own anonymity for speed), how many introduction points it lists, and "
                         + "whether it asks for proof of work, as it does under attack. If the service cannot be "
@@ -662,6 +662,9 @@ public final class Tools {
         }
         if (t instanceof TorService.StoppedException) {
             return error(t.getMessage());
+        }
+        if (t instanceof com.subgraph.orchid.OnionServiceTimeoutException) {
+            return error("Timed out: " + Fetcher.describe((com.subgraph.orchid.OnionServiceTimeoutException) t));
         }
         if (t instanceof TimeoutException) {
             return error("Timed out");

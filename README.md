@@ -36,7 +36,7 @@ downloaded at all.
 
 ## Building
 
-Orchid-MCP needs Java 17 or later and Orchid 3.5.0 or later (from Maven
+Orchid-MCP needs Java 17 or later and Orchid 3.6.0 or later (from Maven
 Central).
 
 ```sh
@@ -136,6 +136,11 @@ obfs4 bridge is reached by its address, with no name to look up.  Where the
 local network must not see a name, use obfs4.  A bridge line that Orchid
 cannot use (another transport, such as snowflake or meek, or an obfs4 line
 without `cert=`) stops the server at start-up, with the line's number.
+
+Orchid 3.6.0 can also ask the Tor Project's Moat service for bridges.
+Orchid-MCP never does: that request goes around Tor, from this computer's
+address, and an agent should not make it unasked.  Get bridge lines with
+Tor Browser or bridges.torproject.org and put them in the file.
 
 The options are Orchid's (`TorConfigProperties`), named as in Tor.  An
 unknown option or a bad value stops the server at start-up, with the line

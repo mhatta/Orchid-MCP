@@ -137,6 +137,11 @@ public final class Fetcher {
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException();
             }
+            final com.subgraph.orchid.OnionServiceTimeoutException onion =
+                    causeOf(e, com.subgraph.orchid.OnionServiceTimeoutException.class);
+            if (onion != null) {
+                throw new FetchException("Timed out: " + describe(onion));
+            }
             throw new FetchException(orchidMessage(e) == null ? "Timed out" : "Timed out (" + describe(e) + ")");
         } catch (IOException e) {
             throw new FetchException("The request failed: " + describe(e));
@@ -347,12 +352,39 @@ public final class Fetcher {
                     case 6:
                         return "the onion service has no server on this port";
                     case 1:
+                    case 10:    // INTERNAL: tor sends it too when the server behind the port is down
                         return "the onion service's server on this port is down";
                     default:
                         return "the onion service ended the connection";
                 }
             default:
                 return "the onion service could not be reached";
+        }
+    }
+
+    /*
+     * What Orchid was waiting for when the time ran out on a stream to an
+     * onion service or a look at its descriptor (Orchid 3.6.0 and later):
+     * the step, in Orchid-MCP's words.
+     */
+    static String describe(com.subgraph.orchid.OnionServiceTimeoutException e) {
+        switch (e.getStep()) {
+            case DESCRIPTOR:
+                return "the onion service's descriptor did not come from the directories in time";
+            case RENDEZVOUS_POINT:
+                return "Tor did not make a circuit to a rendezvous point in time (this says nothing about "
+                        + "the service)";
+            case INTRODUCTION:
+                return "no introduction point of the onion service answered in time";
+            case PROOF_OF_WORK:
+                return "the proof of work that the onion service asks for was not done in time (the service "
+                        + "is defending itself; try again later, or with a longer timeout)";
+            case RENDEZVOUS:
+                return "the onion service did not come to the rendezvous in time (it may be overloaded)";
+            case STREAM:
+                return "the onion service did not open the connection in time";
+            default:
+                return "the onion service did not answer in time";
         }
     }
 

@@ -34,7 +34,7 @@ repositories {
 }
 
 ext {
-    orchidVersion = '3.5.0'
+    orchidVersion = '3.6.0'
     mcpVersion = '2.2.0'
     okhttpVersion = '5.4.0'
     jsoupVersion = '1.24.1'

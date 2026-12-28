@@ -318,6 +318,9 @@ public class FetcherTest {
         final String down = Fetcher.describe(new com.subgraph.orchid.OnionServiceConnectException(
                 "x", com.subgraph.orchid.OnionServiceConnectException.Stage.STREAM, 1));
         assertTrue(down, down.contains("down"));
+        final String internal = Fetcher.describe(new com.subgraph.orchid.OnionServiceConnectException(
+                "x", com.subgraph.orchid.OnionServiceConnectException.Stage.STREAM, 10));
+        assertTrue(internal, internal.contains("down"));
         for (com.subgraph.orchid.OnionServiceConnectException.Stage stage
                 : com.subgraph.orchid.OnionServiceConnectException.Stage.values()) {
             final String w = Fetcher.describe(new com.subgraph.orchid.OnionServiceConnectException("secret.onion", stage));
@@ -331,5 +334,17 @@ public class FetcherTest {
         wrapped.initCause(new com.subgraph.orchid.IsolationLimitException("Too many isolation groups", 64));
         final String d = Fetcher.describe(wrapped);
         assertTrue(d, d.contains("too many sites") && d.contains("64"));
+    }
+
+    /* A timeout on the way to an onion service says what was not done in time (Orchid 3.6.0) */
+    @Test
+    public void onionServiceTimeoutsSayWhatWasNotDone() {
+        final String pow = Fetcher.describe(new com.subgraph.orchid.OnionServiceTimeoutException(
+                com.subgraph.orchid.OnionServiceTimeoutException.Step.PROOF_OF_WORK));
+        assertTrue(pow, pow.contains("proof of work"));
+        for (com.subgraph.orchid.OnionServiceTimeoutException.Step step
+                : com.subgraph.orchid.OnionServiceTimeoutException.Step.values()) {
+            assertTrue(Fetcher.describe(new com.subgraph.orchid.OnionServiceTimeoutException(step)).contains("time"));
+        }
     }
 }
