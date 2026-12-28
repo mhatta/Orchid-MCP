@@ -26,13 +26,22 @@ import java.nio.file.attribute.PosixFilePermissions;
  * the next.  So as many sets of guards are used as servers run at the
  * same time, and no more.  The lock is a {@link FileLock} on
  * {@code orchid-mcp.lock}, which the operating system releases when the
- * process ends, however it ends.
+ * process ends, however it ends, and it is held until then (or until
+ * {@link #close()}), whether or not the caller keeps the object.
  */
 public final class DataDirectoryLock implements AutoCloseable {
 
     /** The most servers that can share one --data-dir. */
     static final int MAX_INSTANCES = 8;
     static final String LOCK_FILE = "orchid-mcp.lock";
+
+    /*
+     * Every lock not yet closed.  The FileChannel would otherwise be closed
+     * by its cleaner once the lock object is no longer reachable, which
+     * releases the FileLock: Main keeps no use of it after start-up, so
+     * the next garbage collection gave the directory to the next server.
+     */
+    private static final java.util.Set<DataDirectoryLock> HELD = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private final File directory;
     private final int instance;
@@ -87,7 +96,9 @@ public final class DataDirectoryLock implements AutoCloseable {
             channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
             final FileLock lock = channel.tryLock();
             if (lock != null) {
-                return new DataDirectoryLock(dir, instance, channel, lock);
+                final DataDirectoryLock held = new DataDirectoryLock(dir, instance, channel, lock);
+                HELD.add(held);
+                return held;
             }
         } catch (OverlappingFileLockException e) {
             // held by this process (tests): in use all the same
@@ -123,6 +134,7 @@ public final class DataDirectoryLock implements AutoCloseable {
 
     @Override
     public void close() {
+        HELD.remove(this);
         try {
             lock.release();
         } catch (IOException e) {

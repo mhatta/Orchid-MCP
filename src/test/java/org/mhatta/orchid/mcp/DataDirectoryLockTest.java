@@ -55,12 +55,27 @@ public class DataDirectoryLockTest {
     public void theDirectoryIsTheOwnersOnly() throws Exception {
         final File base = new File(tmp.getRoot(), "fresh");
         try (DataDirectoryLock l = DataDirectoryLock.acquire(base)) {
+            assertEquals(base, l.directory());
             try {
                 assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(
                         java.nio.file.Files.getPosixFilePermissions(base.toPath())));
             } catch (UnsupportedOperationException e) {
                 // not a POSIX file system
             }
+        }
+    }
+
+    /* Held even when nothing refers to it any more, as in Main after start-up */
+    @Test
+    public void theLockOutlivesItsLastReference() throws Exception {
+        final File base = new File(tmp.getRoot(), "gc");
+        DataDirectoryLock.acquire(base);    // dropped at once
+        for (int i = 0; i < 5; i++) {
+            System.gc();
+            Thread.sleep(100);
+        }
+        try (DataDirectoryLock next = DataDirectoryLock.acquire(base)) {
+            assertEquals(2, next.instance());
         }
     }
 }
