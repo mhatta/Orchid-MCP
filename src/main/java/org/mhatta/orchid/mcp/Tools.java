@@ -594,14 +594,16 @@ public final class Tools {
      * deadline there.
      */
     CallToolResult networkCall(int timeoutSeconds, NetworkCall body) {
-        final long wait = limiter.tryAcquire();
-        if (wait > 0) {
-            return error("Too many requests: at most " + config.requestsPerMinute()
-                    + " a minute. Try again in " + wait + " s.");
-        }
+        // The slot first: a call refused for want of one does not use up the minute's budget
         if (!slots.tryAcquire()) {
             return error("Too many requests at the same time (at most " + config.maxConcurrent()
                     + "). Wait for one to finish.");
+        }
+        final long wait = limiter.tryAcquire();
+        if (wait > 0) {
+            slots.release();
+            return error("Too many requests: at most " + config.requestsPerMinute()
+                    + " a minute. Try again in " + wait + " s.");
         }
         // Whoever sets it releases the slot: the work when it starts, or the caller if it never will
         final java.util.concurrent.atomic.AtomicBoolean claimed = new java.util.concurrent.atomic.AtomicBoolean();

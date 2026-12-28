@@ -139,6 +139,28 @@ public class ToolsTest {
         assertTrue(text(second).contains("at the same time"));
     }
 
+    /* A call refused for want of a slot does not count against the minute's budget */
+    @Test
+    public void aCallRefusedForConcurrencyIsNotCounted() throws Exception {
+        final Tools t = tools("--max-concurrent", "1", "--requests-per-minute", "2");
+        final CountDownLatch inside = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final Thread first = new Thread(() -> t.networkCall(10, d -> {
+            inside.countDown();
+            release.await();
+            return Tools.ok("first");
+        }));
+        first.start();
+        assertTrue(inside.await(5, TimeUnit.SECONDS));
+        for (int i = 0; i < 3; i++) {
+            assertTrue(text(t.networkCall(10, d -> Tools.ok("refused"))).contains("at the same time"));
+        }
+        release.countDown();
+        first.join();
+        Thread.sleep(100);
+        assertEquals("second", text(t.networkCall(5, d -> Tools.ok("second"))));
+    }
+
     @Test
     public void unexpectedErrorsDoNotLeakStackTraces() throws Exception {
         final CallToolResult r = tools().networkCall(5, d -> {
