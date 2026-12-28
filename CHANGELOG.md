@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-28)
 
 Orchid 3.6.0, and the findings of the audit of 0.2.1 (C9, C10, C13 to C20).
 
