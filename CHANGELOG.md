@@ -2,14 +2,15 @@
 
 ## 0.3.0 (unreleased)
 
-Orchid 3.5.0, and the findings of the audit of 0.2.1 (C9, C10, C13 to C20).
+Orchid 3.6.0, and the findings of the audit of 0.2.1 (C9, C10, C13 to C20).
 
 ### Upgrading
 
-- Requires Orchid 3.5.0 or later.  The distribution now also carries
+- Requires Orchid 3.6.0 or later.  The distribution now also carries
   `orchid-pow` (LGPL 3.0), a jar of its own in `lib/`; see the README.
-- `tor_fetch` is no longer marked read-only (C16): a client that runs
-  read-only tools without asking now asks before a fetch.
+- `tor_fetch` and `tor_resolve` are no longer marked read-only (C16): a
+  client that runs read-only tools without asking now asks before a fetch
+  or a lookup.
 - `--config` lines that turn off entry guards or padding
   (`UseEntryGuards 0`, `ConnectionPadding 0`, `CircuitPadding 0`) stop the
   server (C10).
@@ -43,12 +44,16 @@ Orchid 3.5.0, and the findings of the audit of 0.2.1 (C9, C10, C13 to C20).
 
 - `tor_onion_info`: what an onion service's descriptor says (online,
   client authorization, single onion service, introduction points, proof
-  of work), read from the directories without contacting the service.
+  of work), fetched anew from the directories without contacting the
+  service.
 - Onion services that ask for proof of work can be reached (Orchid 3.5.0
   with `orchid-pow`); `tor_status` says whether the solver is there.
 - A stream to an onion service that fails says at which stage: no
   descriptor, a key needed (ClientOnionAuthDir), the introduction, the
-  rendezvous, no server on the port, or the server down.
+  rendezvous, no server on the port, or the server down.  One that runs
+  out of time says what Orchid was waiting for (Orchid 3.6.0).
+- Onion addresses with a subdomain (`www.<address>.onion`) reach the
+  service (Orchid 3.6.0).
 - `tor_resolve` names the exit relay that answered; names in Unicode are
   looked up in their ASCII form (C20).
 - `tor_circuits` shows conflux sets.
@@ -62,8 +67,13 @@ Orchid 3.5.0, and the findings of the audit of 0.2.1 (C9, C10, C13 to C20).
 - A call past its deadline holds its slot until its work ends, so no more
   than `--max-concurrent` requests run, and no call waits in the pool past
   its own deadline (C19).
+- A call refused because `--max-concurrent` requests are running no longer
+  counts against `--requests-per-minute`.
+- The MCP SDK 2.2.1 replaces 2.2.0, which brought reactor-core 3.9.0-RC1,
+  a release candidate; OkHttp is 5.5.1, and slf4j-simple matches the
+  slf4j-api of the SDK (2.0.20).
 
-### From Orchid 3.4.0 and 3.5.0
+### From Orchid 3.4.0 to 3.6.0
 
 - Conflux: the streams of exit circuits go over two linked circuits to one
   exit, as in Tor.
@@ -71,6 +81,10 @@ Orchid 3.5.0, and the findings of the audit of 0.2.1 (C9, C10, C13 to C20).
   `ClientPreferIPv6ORPort` in `--config`), and a relay's other address
   family is tried when the first cannot be reached.
 - Proof of work for onion services, client side.
+- `ExitNodes`, `ExcludeNodes` and the other node filters in `--config` take
+  effect (before 3.6.0 they had none), and an entry that cannot be read
+  stops the server instead of being left out.
+- Orchid can ask Moat for bridges; Orchid-MCP never does (see the README).
 - Many fixes to circuits, guards and streams that hang or fail; see
   Orchid's release notes.
 
