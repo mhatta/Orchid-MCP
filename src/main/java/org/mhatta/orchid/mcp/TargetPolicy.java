@@ -142,8 +142,10 @@ public final class TargetPolicy {
             return;
         }
         final String h = host.toLowerCase(Locale.ROOT);
+        // An address matches only itself: 93.184.215.10 is no "subdomain" of an entry 215.10
+        final boolean literal = h.indexOf(':') >= 0 || h.matches("[0-9.]+");
         for (String allowed : allowedHosts) {
-            if (h.equals(allowed) || h.endsWith("." + allowed)) {
+            if (h.equals(allowed) || (!literal && h.endsWith("." + allowed))) {
                 return;
             }
         }

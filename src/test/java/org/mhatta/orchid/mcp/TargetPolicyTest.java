@@ -191,6 +191,13 @@ public class TargetPolicyTest {
         only.check("https://example.com/");
         only.check("https://www.example.com/x");
         only.check("http://" + ONION + "/");
+        final TargetPolicy byAddress = new TargetPolicy(Set.of(80, 443), java.util.List.of("215.10"));
+        try {
+            byAddress.check("http://93.184.215.10/");
+            fail("an address is no subdomain");
+        } catch (TargetPolicy.RejectedException e) {
+            // as it should
+        }
         for (String url : new String[] { "https://example.org/", "https://notexample.com/",
                 "https://example.com.evil.net/" }) {
             try {
